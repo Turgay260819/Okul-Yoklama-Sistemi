@@ -454,6 +454,10 @@
       .gdn-ayni-gun { font-size: 13px; line-height: 1.5; white-space: normal; }
       .gdn-ayni-gun .gdn-nokta { color: #666; }
       .gdn-ben { color: #1557b0; font-weight: 700; }
+      .gdn-kart { border: 2px solid #c6dafc; background: #f4f8ff; border-radius: 10px; padding: 12px 14px; }
+      .gdn-kart-bugun { border-color: #f9ab00; background: #fff8e1; }
+      .gdn-kart-gri { border-color: #e0e0e0; background: #f7f7f7; color: #666; font-size: 14px; }
+      .gdn-ben-hucre { background: #e8f0fe !important; color: #1557b0; font-weight: 700; outline: 2px solid #1a73e8; }
       /* ── NÖBET GÖREVLENDİRME YAZISI ── */
       .yazi-modal-kutu { max-width: 1100px; width: 96vw; max-height: 94vh; overflow-y: auto; }
       .yazi-duzen { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
@@ -546,7 +550,7 @@
       <div class="icerik">
         <div class="gun-degisme-nobet">
           <h3>📅 Gün Değişme Nöbeti Programım</h3>
-          <p style="font-size: 13px; color: #666; margin-bottom: 4px;">Önümüzdeki haftalar için nöbet programınız</p>
+          <p style="font-size: 13px; color: #666; margin-bottom: 4px;">İçinde bulunulan haftanın nöbet programı</p>
           <div id="gdnIcerik"><div class="yukleniyor">Yükleniyor...</div></div>
         </div>
       </div>
@@ -1021,84 +1025,82 @@
             return;
           }
 
+          // Ogretmen yalniz icinde bulunulan haftayi gorur (ileri haftalar admin
+          // yerlesimi degistikce degisen tahminlerdir, karisiklik yaratiyordu).
           const GUNLER2 = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"];
-          const GOSTERILECEK_HAFTA_SAYISI = 26;
           const rotasyonAktif = nb.rotasyon_aktif !== false;
-          const baseSayac = nb.rotasyon_sayaci || 0;
-          const fmt = (d) => d.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
-          const fmt2 = (d) => d.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-
-          let html = `<table>
-            <thead><tr>
-              <th>Hafta</th>
-              <th>Nöbet Günü</th>
-              <th>Tarih</th>
-              <th>Nöbet Noktası</th>
-              <th>O Gün Nöbetçiler</th>
-            </tr></thead><tbody>`;
+          const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+          const fmt = (s) => new Date(s + "T12:00:00").toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
+          const fmt2 = (s) => new Date(s + "T12:00:00").toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
           const kacis = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+          const bugunStr = ymd(new Date());
+          const buPzt = ymd(pazartesiyeYuvarla(new Date()));
 
+          // Kayitli hafta geride kaldiysa (pazartesi otomatik ilerletmesi kacmissa)
+          // nobet2HaftaGuncelle ile ayni kuralla, yazmadan, bu haftaya hizalanir.
+          // Admin elle ileri aldiysa onun haftasi esas alinir.
           let haftaStr = nb.hafta_baslangic;
-          let sayac = baseSayac;
-          let rowsShown = 0;
-          let iter = 0;
+          let sayac = nb.rotasyon_sayaci || 0;
+          let guard = 0;
+          while (haftaStr < buPzt && guard < 520) {
+            guard++;
+            const sonraki = haftaTarihEkle(haftaStr, 7);
+            if (OKUL_BITIS && sonraki > OKUL_BITIS) break;
+            haftaStr = sonraki;
+            if (rotasyonAktif && !haftaTamamenTatilMi(haftaStr)) sayac++;
+          }
+          const haftaBitStr = haftaTarihEkle(haftaStr, 4);
+          const baslik = `<div style="font-size:14px;margin:6px 0 10px;"><strong>Bu hafta:</strong> ${fmt2(haftaStr)} – ${fmt(haftaBitStr)}</div>`;
 
-          while (rowsShown < GOSTERILECEK_HAFTA_SAYISI && iter < 520) {
-            iter++;
-            if (OKUL_BITIS && haftaStr > OKUL_BITIS) break;
-
-            const hafta = new Date(haftaStr + "T12:00:00");
-            const haftaBitis = new Date(hafta);
-            haftaBitis.setDate(hafta.getDate() + 4);
-            const haftaBasKarsi = new Date(hafta);
-            haftaBasKarsi.setHours(0, 0, 0, 0);
-            const haftaBitKarsi = new Date(haftaBitis);
-            haftaBitKarsi.setHours(0, 0, 0, 0);
-            const buHafta = haftaBasKarsi <= today && today <= haftaBitKarsi;
-            const gecti = haftaBitKarsi < today;
-            const sinif = buHafta ? "gdn-buHafta" : gecti ? "gdn-gecti" : "";
-
-            const tamTatil = haftaTamamenTatilMi(haftaStr);
-            const pos = pozHesapla(teacherSlot, sayac, slotlar);
-            const gunTarihiStr = haftaTarihEkle(haftaStr, pos.gi);
-            const gunTatilAdi = !tamTatil ? gunTatilMi(gunTarihiStr) : null;
-
-            if (tamTatil || gunTatilAdi) {
-              html += `<tr class="${sinif}">
-                <td>${fmt2(hafta)} – ${fmt2(haftaBitis)}</td>
-                <td colspan="4" style="color:#888;">Tatil</td>
-              </tr>`;
-            } else {
-              const gunTarihi = new Date(gunTarihiStr + "T12:00:00");
-              // Ayni hafta, ayni gun nobetci olanlar (ayni sayac ile, nokta sirasina gore).
-              const ayniGun = slotlar
-                .map((s) => ({ s, p: pozHesapla(s, sayac, slotlar) }))
-                .filter((x) => x.p.gi === pos.gi)
-                .sort((a, b) => a.p.ni - b.p.ni)
-                .map((x) => {
-                  const ben = x.s.ogretmen_id === teacherId;
-                  return `<div${ben ? ' class="gdn-ben"' : ""}><span class="gdn-nokta">${kacis(NOKTALAR[x.p.ni] || "-")}:</span> ${kacis(x.s.ogretmen_ad)}${ben ? " (Siz)" : ""}</div>`;
-                })
-                .join("");
-              html += `<tr class="${sinif}">
-                <td>${fmt2(hafta)} – ${fmt2(haftaBitis)}</td>
-                <td><strong>${GUNLER2[pos.gi] || ""}</strong></td>
-                <td>${fmt(gunTarihi)}</td>
-                <td style="color:#1557b0; font-weight:700;">${NOKTALAR[pos.ni] || ""}</td>
-                <td class="gdn-ayni-gun">${ayniGun}</td>
-              </tr>`;
-            }
-
-            rowsShown++;
-            const sonrakiHaftaStr = haftaTarihEkle(haftaStr, 7);
-            const sonrakiTamTatil = haftaTamamenTatilMi(sonrakiHaftaStr);
-            if (rotasyonAktif && !sonrakiTamTatil) sayac++;
-            haftaStr = sonrakiHaftaStr;
+          const donemDisi = (g) => (OKUL_BASLANGIC && g < OKUL_BASLANGIC) || (OKUL_BITIS && g > OKUL_BITIS);
+          if ((OKUL_BITIS && haftaStr > OKUL_BITIS) || (OKUL_BASLANGIC && haftaBitStr < OKUL_BASLANGIC)) {
+            icerik.innerHTML = baslik + '<div style="color:#888;padding:12px;">Okul dönemi dışında; bu hafta nöbet yok.</div>';
+            return;
+          }
+          if (haftaTamamenTatilMi(haftaStr)) {
+            icerik.innerHTML = baslik + '<div style="color:#888;padding:12px;">Bu hafta tatil, nöbet yok.</div>';
+            return;
           }
 
-          html += "</tbody></table>";
+          const pozlar = slotlar.map((s) => ({ s, p: pozHesapla(s, sayac, slotlar) }));
+          const benim = pozlar.find((x) => x.s.ogretmen_id === teacherId).p;
+          const benimGunStr = haftaTarihEkle(haftaStr, benim.gi);
+          const gunDurum = GUNLER2.map((g, gi) => {
+            const t = haftaTarihEkle(haftaStr, gi);
+            if (donemDisi(t)) return "Dönem Dışı";
+            return gunTatilMi(t) ? "Tatil" : null;
+          });
+
+          let html = baslik;
+          if (gunDurum[benim.gi]) {
+            html += `<div class="gdn-kart gdn-kart-gri">Bu hafta nöbet gününüz (${GUNLER2[benim.gi]} ${fmt(benimGunStr)}) ${gunDurum[benim.gi] === "Tatil" ? "tatile" : "dönem dışına"} denk geliyor; nöbetiniz yok.</div>`;
+          } else {
+            const bugun = benimGunStr === bugunStr;
+            const ayniGun = pozlar.filter((x) => x.p.gi === benim.gi).sort((a, b) => a.p.ni - b.p.ni)
+              .map((x) => {
+                const ben = x.s.ogretmen_id === teacherId;
+                return `<div${ben ? ' class="gdn-ben"' : ""}><span class="gdn-nokta">${kacis(NOKTALAR[x.p.ni] || "-")}:</span> ${kacis(x.s.ogretmen_ad)}${ben ? " (Siz)" : ""}</div>`;
+              }).join("");
+            html += `<div class="gdn-kart${bugun ? " gdn-kart-bugun" : ""}">
+                ${bugun ? '<div style="font-size:15px;font-weight:700;color:#b06000;margin-bottom:4px;">🔔 Bugün nöbetçisiniz</div>' : ""}
+                <div style="font-size:15px;">Nöbetiniz: <strong>${GUNLER2[benim.gi]} ${fmt(benimGunStr)}</strong> · <span style="color:#1557b0;font-weight:700;">${kacis(NOKTALAR[benim.ni] || "")}</span></div>
+                <div style="font-size:12px;color:#666;margin:8px 0 2px;">O gün nöbetçiler:</div>
+                <div class="gdn-ayni-gun">${ayniGun}</div></div>`;
+          }
+
+          // Bu haftanin tablosu (salt okunur)
+          const hucre = {};
+          pozlar.forEach((x) => { hucre[x.p.gi + "-" + x.p.ni] = x.s; });
+          html += `<div style="overflow-x:auto;margin-top:12px;"><table class="nobet-tablo"><thead><tr><th>Nöbet Noktası</th>
+            ${GUNLER2.map((g, gi) => `<th>${g}<br><small>${fmt2(haftaTarihEkle(haftaStr, gi))}</small></th>`).join("")}</tr></thead><tbody>
+            ${NOKTALAR.map((nokta, ni) => `<tr><td>${kacis(nokta)}</td>${GUNLER2.map((g, gi) => {
+              if (gunDurum[gi]) return `<td><div class="nobetci nobetci-bos">${gunDurum[gi]}</div></td>`;
+              const s = hucre[gi + "-" + ni];
+              if (!s) return '<td><div class="nobetci nobetci-bos">—</div></td>';
+              const ben = s.ogretmen_id === teacherId;
+              return `<td><div class="nobetci${ben ? " gdn-ben-hucre" : ""}">${kacis(s.ogretmen_ad)}${ben ? " (Siz)" : ""}</div></td>`;
+            }).join("")}</tr>`).join("")}
+            </tbody></table></div>`;
           icerik.innerHTML = html;
         } catch (err) {
           icerik.innerHTML = '<div style="color:#c5221f;padding:12px;">Hata: ' + err.message + "</div>";
