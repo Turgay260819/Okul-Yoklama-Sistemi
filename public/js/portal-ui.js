@@ -46,6 +46,7 @@ const adminMenu = [
   { id: "kazanimlar",     ikon: "📖", ad: "Kazanim Yonetimi" },
   { id: "raporlar",       ikon: "📅", ad: "Raporlar" },
   { separator: "Araclar" },
+  { id: "ders-talep-admin", ikon: "🗓️", ad: "Ders Talep" },
   { id: "program-talebi", ikon: "📐", ad: "Program Talebi" },
   { id: "anket",          ikon: "📋", ad: "Anket & Formlar" },
   { id: "ogrenci-profil", ikon: "👤", ad: "Ogrenci Profilleri" },
@@ -68,7 +69,7 @@ const ogretmenKareler = [
   { sayfa: 1, id: "izin-talebim",    ikon: "🏥", ad: "İzin Talebim",       renk: "#fce4ec", metinRenk: "#ad1457" },
   { sayfa: 1, id: "izin",            ikon: "📄", ad: "Öğrenci İzni",       renk: "#e3f2fd", metinRenk: "#1565c0" },
   { sayfa: 2, id: "aksaklik",        ikon: "🛠️", ad: "Aksaklık Bildir",    renk: "#efebe9", metinRenk: "#5d4037" },
-  { sayfa: 2, id: "program-talebi",  ikon: "📐", ad: "Program Talebi",     renk: "#f5f5f5", metinRenk: "#424242" },
+  { sayfa: 2, id: "ders-talep",      ikon: "🗓️", ad: "Program Talebi",     renk: "#e8f0fe", metinRenk: "#1557b0" },
   { sayfa: 2, id: "anket",           ikon: "📋", ad: "Anket & Formlar",    renk: "#f5f5f5", metinRenk: "#424242" },
   { sayfa: 2, id: "ogrenci-profil",  ikon: "👤", ad: "Öğrenci Profilleri", renk: "#f5f5f5", metinRenk: "#424242" },
   { sayfa: 2, id: "gorevlerim",      ikon: "👥", ad: "Görevlerim",         renk: "#f3e8fd", metinRenk: "#6a1b9a" },
@@ -165,7 +166,7 @@ window.ogretmenGeri = () => {
   document.getElementById("geriBtn").style.display = "none";
 };
 
-const _iframeSayfaIdsler = ["disiplin","nobet2","yoklama-fisi","dyk-fisi","program-talebi","anket","ogrenci-profil","veri-import","geziler","gezi-kayit","kura","aksaklik","kulupler"];
+const _iframeSayfaIdsler = ["disiplin","nobet2","yoklama-fisi","dyk-fisi","program-talebi","ders-talep","ders-talep-admin","anket","ogrenci-profil","veri-import","geziler","gezi-kayit","kura","aksaklik","kulupler"];
 
 window.sayfaGoster = (sayfaId, baslik, el) => {
   document.querySelectorAll(".sayfa").forEach((s) => s.classList.remove("aktif"));

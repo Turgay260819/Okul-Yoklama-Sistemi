@@ -77,6 +77,8 @@ window.sayfaYukle = (id) => {
   else if (id === "yoklama-fisi")   _iframeYukle("yoklama-fisi",   "/yoklama-fisi.html");
   else if (id === "dyk-fisi")       _iframeYukle("dyk-fisi",       "/dyk-fisi.html");
   else if (id === "program-talebi") _iframeYukle("program-talebi", "/program-talebi.html");
+  else if (id === "ders-talep")     _iframeYukle("ders-talep",     "/ders-talep.html");
+  else if (id === "ders-talep-admin") _iframeYukle("ders-talep-admin", "/ders-talep-admin.html");
   else if (id === "anket")          _iframeYukle("anket",          "/anket.html");
   else if (id === "ogrenci-profil") _iframeYukle("ogrenci-profil", "/ogrenci-profil.html");
   else if (id === "veri-import")    _iframeYukle("veri-import",    "/import.html");
