@@ -1,0 +1,13 @@
+{
+  "name": "ders-talep-kural-testleri",
+  "private": true,
+  "type": "module",
+  "description": "Firestore kurallari testleri (talepler, talepAyarlari, dagitim). Java 11+ ve Firestore emulatoru gerekir.",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-ders-talep --config ../../../firebase.json \"node --test kurallar-firestore.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0"
+  }
+}
