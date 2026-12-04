@@ -1,0 +1,393 @@
+// ── DERS PROGRAMI TALEP MODÜLÜ v2: KURALLAR (saf fonksiyonlar; DOM/Firestore yok) ──
+// Kurallarin kaynagi: ders-programi-talep-modulu.md. Ogretmen formu
+// (ders-talep.html), admin ekrani (ders-talep-admin.html) ve testler ayni
+// fonksiyonlari kullanir. Firestore kurallari (firestore.rules -> talepGecerli)
+// ayni sinirlari ayrica uygular; burada degisen bir sinir orada da degismeli.
+
+import { bransAnahtar, bransGruplari } from "./portal-utils.js";
+
+// ── Temel tanımlar ──
+export const GUNLER = ["Pa", "Sa", "Ca", "Pe", "Cu"];
+export const GUN_ADLARI = { Pa: "Pazartesi", Sa: "Salı", Ca: "Çarşamba", Pe: "Perşembe", Cu: "Cuma" };
+export const BLOKLAR = ["5-6", "7-8"];        // kapatilabilen tek bloklar
+export const OGLEDEN_SONRA = "5-8";           // o gunun 5, 6, 7, 8. saatleri
+export const VARSAYILAN_LIMIT = 12;
+export const CUMA_NAMAZI_GUNLERI = ["Sa", "Ca", "Pe"];
+
+export const TURLER = {
+  bosGunIstiyorum:   { ad: "Mazeretsiz – Boş gün istiyorum", renk: "#f0f4f8", etiket: "#5f6368", etiketBg: "#e8eaed" },
+  bosGunIstemiyorum: { ad: "Boş gün istemiyorum",            renk: "#f0f4f8", etiket: "#5f6368", etiketBg: "#f1f3f4" },
+  mazeretliGun:      { ad: "Mazeretli gün",                  renk: "#dbe9ff", etiket: "#0d47a1", etiketBg: "#c6dafc" },
+  cocukOkul:         { ad: "Çocuğu okuldan alma",            renk: "#fff6c8", etiket: "#795500", etiketBg: "#fde68a" },
+  bebekBakimi:       { ad: "Bebek bakımı",                   renk: "#ffe4ee", etiket: "#ad1457", etiketBg: "#fbcfe0" },
+  agirHasta:         { ad: "Ağır hasta bakımı",              renk: "#ffd9d6", etiket: "#b71c1c", etiketBg: "#f8b4ae" },
+  cumaNamazi:        { ad: "Cuma namazı",                    renk: "#dcf3e0", etiket: "#1b5e20", etiketBg: "#b7e1c0" },
+};
+export const TUR_KODLARI = Object.keys(TURLER);
+
+// Agir hasta bakimi icin iki hazir duzen
+export const AGIR_HASTA_DUZEN = {
+  A: [
+    { gun: "Pa", blok: OGLEDEN_SONRA }, { gun: "Sa", blok: OGLEDEN_SONRA },
+    { gun: "Ca", blok: OGLEDEN_SONRA }, { gun: "Pe", blok: OGLEDEN_SONRA },
+  ],
+  B: [
+    { gun: "Sa", blok: OGLEDEN_SONRA }, { gun: "Ca", blok: OGLEDEN_SONRA },
+    { gun: "Pe", blok: OGLEDEN_SONRA }, { gun: "Cu", blok: "5-6" },
+  ],
+};
+export const AGIR_HASTA_ACIKLAMA = {
+  A: "Pazartesi, Salı, Çarşamba, Perşembe öğleden sonra (5–8)",
+  B: "Salı, Çarşamba, Perşembe öğleden sonra (5–8) + Cuma 5-6",
+};
+
+const GUN_SIRA = (g) => GUNLER.indexOf(g);
+const kapatmaSirala = (k) => k.slice().sort((a, b) => GUN_SIRA(a.gun) - GUN_SIRA(b.gun));
+const kopyala = (k) => k.map((x) => ({ gun: x.gun, blok: x.blok }));
+
+// Bebek bakimi: secilen gunun ogleden sonrasi; Cuma ise yalnizca 5-6.
+export const bebekBlok = (gun) => (gun === "Cu" ? "5-6" : OGLEDEN_SONRA);
+
+// Tur sabit kapatma uretiyorsa (agirHasta, cumaNamazi) onu dondurur.
+export function sabitKapatmalar(tur, duzen) {
+  if (tur === "cumaNamazi") return [{ gun: "Cu", blok: "5-6" }];
+  if (tur === "agirHasta" && AGIR_HASTA_DUZEN[duzen]) return kopyala(AGIR_HASTA_DUZEN[duzen]);
+  return [];
+}
+
+// ── Form verisini kaydedilecek talebe çevirir ──
+// form: { tur, gun, gunler: [..], bloklar: { gun: "5-6"|"7-8" }, duzen, aciklama }
+// Sonuc HER ZAMAN ayni alan setine sahip tam bir nesnedir; ture ait olmayan
+// alanlar null/[] olur. Boylece guncelleme eski talepten alan birakmaz.
+export function talepNormalize(form = {}) {
+  const tur = form.tur;
+  const t = { tur: TUR_KODLARI.includes(tur) ? tur : null, gun: null, kapatmalar: [], duzen: null, aciklama: null, durum: "beklemede" };
+  const gunler = [...new Set((form.gunler || []).filter((g) => GUNLER.includes(g)))];
+  if (tur === "mazeretliGun") {
+    t.gun = GUNLER.includes(form.gun) ? form.gun : null;
+    const a = String(form.aciklama ?? "").trim();
+    t.aciklama = a || null;
+  } else if (tur === "cocukOkul") {
+    t.kapatmalar = kapatmaSirala(gunler.map((g) => ({ gun: g, blok: form.bloklar?.[g] ?? null })));
+  } else if (tur === "bebekBakimi") {
+    t.kapatmalar = kapatmaSirala(gunler.map((g) => ({ gun: g, blok: bebekBlok(g) })));
+  } else if (tur === "agirHasta") {
+    t.duzen = AGIR_HASTA_DUZEN[form.duzen] ? form.duzen : null;
+    t.kapatmalar = sabitKapatmalar(tur, t.duzen);
+  } else if (tur === "cumaNamazi") {
+    t.kapatmalar = sabitKapatmalar(tur);
+  }
+  return t;
+}
+
+// Kayitli talebi forma geri cevirir (ekrana yuklemek icin).
+export function talepFormu(talep) {
+  if (!talep) return { tur: null, gun: null, gunler: [], bloklar: {}, duzen: null, aciklama: "" };
+  const k = talep.kapatmalar || [];
+  return {
+    tur: talep.tur || null,
+    gun: talep.gun || null,
+    gunler: talep.tur === "cocukOkul" || talep.tur === "bebekBakimi" ? k.map((x) => x.gun) : [],
+    bloklar: talep.tur === "cocukOkul" ? Object.fromEntries(k.map((x) => [x.gun, x.blok])) : {},
+    duzen: talep.duzen || null,
+    aciklama: talep.aciklama || "",
+  };
+}
+
+// ── Form: seçilebilir günler ──
+// Pazartesi secildiyse Cuma, Cuma secildiyse Pazartesi listede hic gorunmez.
+// Istenen gun sayisina ulasildiysa secili olmayan gunler de gizlenir.
+export const GUN_SAYISI = { cocukOkul: 4, bebekBakimi: 3 };
+export function secilebilirGunler(tur, secili = []) {
+  if (tur === "mazeretliGun") return GUNLER.slice();
+  if (!GUN_SAYISI[tur]) return [];
+  const s = new Set(secili);
+  return GUNLER.filter((g) => {
+    if (s.has(g)) return true;
+    if (g === "Cu" && s.has("Pa")) return false;
+    if (g === "Pa" && s.has("Cu")) return false;
+    return s.size < GUN_SAYISI[tur];
+  });
+}
+// Bir gun icin secilebilir bloklar (cocukOkul): Cuma dahil 5-6 veya 7-8.
+export const secilebilirBloklar = (tur) => (tur === "cocukOkul" ? BLOKLAR.slice() : []);
+
+// ── Talep süresi ──
+const tarih = (v) => (v == null ? null : typeof v.toDate === "function" ? v.toDate() : v instanceof Date ? v : new Date(v));
+export function talepSuresiAcik(ayar, simdi = new Date()) {
+  const b = tarih(ayar?.baslangic), s = tarih(ayar?.bitis);
+  if (!b || !s) return false;
+  return simdi >= b && simdi <= s;
+}
+
+// ── DOĞRULAMA ──
+// talep: kayitli bicim (talepNormalize ciktisi). secenekler.ayar verilirse
+// talep suresi de denetlenir. Donus: { gecerli, hatalar: [metin] }
+export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDenetle = !!ayar } = {}) {
+  const h = [];
+  if (!talep || !TUR_KODLARI.includes(talep.tur)) {
+    h.push("Bir talep türü seçmelisiniz.");
+    return { gecerli: false, hatalar: h };
+  }
+  const tur = talep.tur;
+  const k = Array.isArray(talep.kapatmalar) ? talep.kapatmalar : [];
+  const kGunler = k.map((x) => x.gun);
+  const tumGunler = new Set([...kGunler, ...(talep.gun ? [talep.gun] : [])]);
+
+  // Ture ait olmayan alanlar bos olmali (tam olarak bir tur)
+  if (tur !== "mazeretliGun" && talep.gun != null) h.push("Bu talep türünde gün seçilmez.");
+  if (tur !== "mazeretliGun" && talep.aciklama != null) h.push("Bu talep türünde açıklama yazılmaz.");
+  if (tur !== "agirHasta" && talep.duzen != null) h.push("Bu talep türünde düzen seçilmez.");
+  if (["bosGunIstiyorum", "bosGunIstemiyorum", "mazeretliGun"].includes(tur) && k.length) h.push("Bu talep türünde saat kapatılmaz.");
+  if (!["beklemede", "kuraKaybetti"].includes(talep.durum ?? "beklemede")) h.push("Geçersiz durum.");
+
+  // Kapatmalarin bicimi
+  k.forEach((x) => {
+    if (!x || !GUNLER.includes(x.gun)) h.push("Geçersiz gün.");
+    else if (![...BLOKLAR, OGLEDEN_SONRA].includes(x.blok)) h.push(`${GUN_ADLARI[x.gun]}: saat bloğu seçilmedi.`);
+  });
+  if (new Set(kGunler).size !== kGunler.length) h.push("Aynı gün iki kez seçilemez.");
+
+  // Pazartesi–Cuma kurali
+  if (tumGunler.has("Pa") && tumGunler.has("Cu")) h.push("Bir talep hem Pazartesi'yi hem Cuma'yı içeremez.");
+
+  // Cuma kurali: kapatmalarda Cuma yalnizca 5-6 (istisna: cocukOkul 5-6 veya 7-8)
+  k.filter((x) => x?.gun === "Cu").forEach((x) => {
+    if (tur === "cocukOkul") { if (!BLOKLAR.includes(x.blok)) h.push("Cuma için 5-6 veya 7-8 seçilmeli."); }
+    else if (x.blok !== "5-6") h.push("Cuma günü yalnızca 5-6 kapatılabilir.");
+  });
+
+  if (tur === "mazeretliGun") {
+    if (!GUNLER.includes(talep.gun)) h.push("Mazeretli gün için bir gün seçmelisiniz.");
+    if (!String(talep.aciklama ?? "").trim()) h.push("Mazeret açıklaması zorunludur.");
+  } else if (tur === "cocukOkul") {
+    if (k.length !== 4 || new Set(kGunler).size !== 4) h.push("Çocuğu okuldan alma için tam 4 farklı gün seçmelisiniz.");
+    k.forEach((x) => { if (x && GUNLER.includes(x.gun) && !BLOKLAR.includes(x.blok)) h.push(`${GUN_ADLARI[x.gun]}: 5-6 veya 7-8 seçilmeli.`); });
+  } else if (tur === "bebekBakimi") {
+    if (k.length !== 3 || new Set(kGunler).size !== 3) h.push("Bebek bakımı için tam 3 farklı gün seçmelisiniz.");
+    k.forEach((x) => { if (x && GUNLER.includes(x.gun) && x.blok !== bebekBlok(x.gun)) h.push(`${GUN_ADLARI[x.gun]}: ${bebekBlok(x.gun)} kapanmalı.`); });
+  } else if (tur === "agirHasta") {
+    if (!AGIR_HASTA_DUZEN[talep.duzen]) h.push("Ağır hasta bakımı için Düzen A veya Düzen B seçmelisiniz.");
+    else if (JSON.stringify(kapatmaSirala(k)) !== JSON.stringify(AGIR_HASTA_DUZEN[talep.duzen])) h.push("Kapatmalar seçilen düzenle uyuşmuyor.");
+  } else if (tur === "cumaNamazi") {
+    if (JSON.stringify(k) !== JSON.stringify(sabitKapatmalar("cumaNamazi"))) h.push("Cuma namazında yalnızca Cuma 5-6 kapanır.");
+  }
+
+  if (sureyiDenetle && !talepSuresiAcik(ayar, simdi)) h.push("Talep süresi kapalı.");
+  return { gecerli: h.length === 0, hatalar: [...new Set(h)] };
+}
+
+// ── Branş sınırı ──
+export const bransLimiti = (n) => Math.ceil(n / 5);
+export const bransKey = (o) => bransAnahtar(o?.brans) || "diger";
+
+// Talebe dahil ogretmenler (idareciler haric)
+export const dahilOgretmenler = (ogretmenler, haricler = []) => {
+  const h = new Set(haricler);
+  return ogretmenler.filter((o) => !h.has(o.id));
+};
+
+// { anahtar: { ad, sayi, limit } }
+export function bransBilgisi(ogretmenler) {
+  const g = bransGruplari(ogretmenler);
+  return Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { ad: v.ad, sayi: v.ogretmenler.length, limit: bransLimiti(v.ogretmenler.length) }]));
+}
+
+const limitAl = (ayar) => Number(ayar?.gunlukLimit) > 0 ? Number(ayar.gunlukLimit) : VARSAYILAN_LIMIT;
+
+// ── Uyarılar (kura gerektiren durumlar) ──
+// talepler: { ogretmenId: talep }. Yalnizca dahil ogretmenlerin mazeretli
+// gun talepleri sayilir. Donus: [{ tip: "gun"|"brans", gun, mesaj, ogretmenler }]
+export function uyarilariHesapla(talepler, ogretmenler, ayar = {}) {
+  const dahil = dahilOgretmenler(ogretmenler, ayar.haricler);
+  const limit = limitAl(ayar);
+  const bb = bransBilgisi(dahil);
+  const uyarilar = [];
+  GUNLER.forEach((gun) => {
+    const o = dahil.filter((x) => talepler[x.id]?.tur === "mazeretliGun" && talepler[x.id]?.gun === gun);
+    if (o.length > limit) {
+      uyarilar.push({ tip: "gun", gun, sayi: o.length, limit, ogretmenler: o.map((x) => x.id),
+        mesaj: `${GUN_ADLARI[gun]}: ${o.length} mazeretli talep, sınır ${limit}. Kura gerekli.` });
+    }
+    const gruplar = {};
+    o.forEach((x) => (gruplar[bransKey(x)] ||= []).push(x));
+    Object.entries(gruplar).forEach(([b, liste]) => {
+      if (liste.length > bb[b].limit) {
+        uyarilar.push({ tip: "brans", gun, brans: b, sayi: liste.length, limit: bb[b].limit, ogretmenler: liste.map((x) => x.id),
+          mesaj: `${GUN_ADLARI[gun]}: ${liste.length} ${bb[b].ad} öğretmeni, branş sınırı ${bb[b].limit}.` });
+      }
+    });
+  });
+  return uyarilar;
+}
+
+// ── Tohumlu rastgele (kelebek-dagit.js ile ayni mulberry32) ──
+export function rastgele(tohum) {
+  let a = (Number(tohum) >>> 0) || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function karistir(dizi, rnd) {
+  const d = dizi.slice();
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [d[i], d[j]] = [d[j], d[i]];
+  }
+  return d;
+}
+export const yeniTohum = () => (Math.floor(Math.random() * 0xffffffff) >>> 0) || 1;
+
+// ── Sayaçlar ──
+function sayaclar(dahil, atamalar) {
+  const gun = Object.fromEntries(GUNLER.map((g) => [g, 0]));
+  const brans = {};
+  dahil.forEach((o) => {
+    const a = atamalar[o.id];
+    if (!a?.bosGun) return;
+    gun[a.bosGun]++;
+    const b = bransKey(o);
+    (brans[b] ||= Object.fromEntries(GUNLER.map((g) => [g, 0])))[a.bosGun]++;
+  });
+  return { gun, brans, bransGun: (b, g) => brans[b]?.[g] || 0 };
+}
+
+// ── DAĞITIM ──
+// ogretmenler: [{ id, ad, brans }], talepler: { id: talep }, ayar: { gunlukLimit, haricler }
+// Donus: { atamalar: { id: { tur, bosGun, kapaliSaatler, atamaTuru, durum } } }
+export function dagit(ogretmenler, talepler, ayar = {}, tohum = 1) {
+  const rnd = rastgele(tohum);
+  const limit = limitAl(ayar);
+  const dahil = dahilOgretmenler(ogretmenler, ayar.haricler).slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const bb = bransBilgisi(dahil);
+  const atamalar = {};
+  const gunSay = Object.fromEntries(GUNLER.map((g) => [g, 0]));
+  const bransSay = {};
+  const bransGun = (b, g) => bransSay[b]?.[g] || 0;
+  const yerlestir = (o, gun) => {
+    gunSay[gun]++;
+    const b = bransKey(o);
+    (bransSay[b] ||= Object.fromEntries(GUNLER.map((x) => [x, 0])))[gun]++;
+  };
+  const uygun = (o, gun) => gunSay[gun] < limit && bransGun(bransKey(o), gun) < bb[bransKey(o)].limit;
+  const ata = (o, alanlar) => {
+    const t = talepler[o.id];
+    atamalar[o.id] = { tur: t?.tur || "bosGunIstemiyorum", talepYok: !t, bosGun: null, kapaliSaatler: [], atamaTuru: "yok", durum: "yerlesti", ...alanlar };
+  };
+  // En kucuk degerli adaylar arasindan rastgele secim (adaylar sabit sirada)
+  const enAzlar = (adaylar, deger) => {
+    const min = Math.min(...adaylar.map(deger));
+    return adaylar.filter((g) => deger(g) === min);
+  };
+  const sec = (adaylar) => adaylar[Math.floor(rnd() * adaylar.length)];
+
+  // 1) Talep girmeyenler -> bosGunIstemiyorum; boş gün yok
+  // 6) Kapatmalar -> dogrudan sonuca (gun sinirini etkilemez)
+  dahil.forEach((o) => {
+    const t = talepler[o.id];
+    const kapali = ["cocukOkul", "bebekBakimi", "agirHasta", "cumaNamazi"].includes(t?.tur) ? kopyala(t.kapatmalar || []) : [];
+    ata(o, { kapaliSaatler: kapali });
+  });
+
+  // 2) Mazeretli gunler (kura sonrasi gun siniri asilmis olamaz)
+  dahil.filter((o) => talepler[o.id]?.tur === "mazeretliGun").forEach((o) => {
+    const gun = talepler[o.id].gun;
+    yerlestir(o, gun);
+    Object.assign(atamalar[o.id], { bosGun: gun, atamaTuru: "mazeretli" });
+  });
+
+  // 3) Cuma namazi: Sa/Ca/Pe; once kendi bransindan en az, sonra okul geneli en az
+  karistir(dahil.filter((o) => talepler[o.id]?.tur === "cumaNamazi"), rnd).forEach((o) => {
+    const b = bransKey(o);
+    let adaylar = CUMA_NAMAZI_GUNLERI.filter((g) => uygun(o, g));
+    if (!adaylar.length) { atamalar[o.id].durum = "yerlesemedi"; return; }
+    adaylar = enAzlar(adaylar, (g) => bransGun(b, g));
+    adaylar = enAzlar(adaylar, (g) => gunSay[g]);
+    const gun = sec(adaylar);
+    yerlestir(o, gun);
+    Object.assign(atamalar[o.id], { bosGun: gun, atamaTuru: "sistem" });
+  });
+
+  // 4) Mazeretsiz bos gunler: rastgele sirayla; okul geneli en az, esitlikte rastgele
+  karistir(dahil.filter((o) => talepler[o.id]?.tur === "bosGunIstiyorum"), rnd).forEach((o) => {
+    let adaylar = GUNLER.filter((g) => uygun(o, g));
+    // 5) Yerlesemeyen: dagitim durmaz, admin'e gosterilir
+    if (!adaylar.length) { atamalar[o.id].durum = "yerlesemedi"; return; }
+    adaylar = enAzlar(adaylar, (g) => gunSay[g]);
+    const gun = sec(adaylar);
+    yerlestir(o, gun);
+    Object.assign(atamalar[o.id], { bosGun: gun, atamaTuru: "sistem" });
+  });
+
+  return { atamalar };
+}
+
+// ── Sonuç denetimi: gün ve branş sınırları, tek boş gün ──
+export function sonucDogrula(atamalar, ogretmenler, ayar = {}) {
+  const dahil = dahilOgretmenler(ogretmenler, ayar.haricler);
+  const limit = limitAl(ayar);
+  const bb = bransBilgisi(dahil);
+  const s = sayaclar(dahil, atamalar);
+  const h = [];
+  GUNLER.forEach((g) => {
+    if (s.gun[g] > limit) h.push(`${GUN_ADLARI[g]}: ${s.gun[g]} boş, sınır ${limit}.`);
+    Object.keys(bb).forEach((b) => {
+      if (s.bransGun(b, g) > bb[b].limit) h.push(`${GUN_ADLARI[g]}: ${s.bransGun(b, g)} ${bb[b].ad} öğretmeni boş, branş sınırı ${bb[b].limit}.`);
+    });
+  });
+  return { gecerli: h.length === 0, hatalar: h, sayac: s, bransBilgisi: bb };
+}
+
+// ── Elle değişiklik: aynı sınırlarla doğrulanır ──
+// yeniGun: "Pa".."Cu" ya da null (bos gun kaldir)
+export function atamaDogrula(atamalar, ogretmenId, yeniGun, { ogretmenler, talepler = {}, ayar = {} }) {
+  const h = [];
+  const o = ogretmenler.find((x) => x.id === ogretmenId);
+  if (!o) return { gecerli: false, hatalar: ["Öğretmen bulunamadı."] };
+  if ((ayar.haricler || []).includes(ogretmenId)) return { gecerli: false, hatalar: ["Bu öğretmen talebe dahil değil."] };
+  if (yeniGun == null) return { gecerli: true, hatalar: [] };
+  if (!GUNLER.includes(yeniGun)) return { gecerli: false, hatalar: ["Geçersiz gün."] };
+  const diger = { ...atamalar, [ogretmenId]: { ...(atamalar[ogretmenId] || {}), bosGun: null } };
+  const dahil = dahilOgretmenler(ogretmenler, ayar.haricler);
+  const s = sayaclar(dahil, diger);
+  const limit = limitAl(ayar);
+  const b = bransKey(o);
+  const bb = bransBilgisi(dahil);
+  if (s.gun[yeniGun] >= limit) h.push(`${GUN_ADLARI[yeniGun]} dolu: ${s.gun[yeniGun]} / ${limit}.`);
+  if (s.bransGun(b, yeniGun) >= bb[b].limit) h.push(`${GUN_ADLARI[yeniGun]}: ${bb[b].ad} branş sınırı (${bb[b].limit}) dolu.`);
+  if (talepler[ogretmenId]?.tur === "cumaNamazi" && !CUMA_NAMAZI_GUNLERI.includes(yeniGun)) h.push("Cuma namazı öğretmenine yalnızca Salı, Çarşamba veya Perşembe verilebilir.");
+  return { gecerli: h.length === 0, hatalar: h };
+}
+
+// Elle degisikligi uygular (dogrulama ayrica yapilir)
+export function atamaUygula(atamalar, ogretmenId, yeniGun, talep = null) {
+  const eski = atamalar[ogretmenId] || { tur: talep?.tur || null, kapaliSaatler: [] };
+  return { ...atamalar, [ogretmenId]: { ...eski, bosGun: yeniGun ?? null, atamaTuru: "elle", durum: "yerlesti" } };
+}
+
+// ── Dönem adından belge kimliği ──
+export const donemId = (donem) => String(donem || "donem").trim().replace(/[\/\s]+/g, "-") || "donem";
+
+// ── aSc dışa aktarımı (CSV, Excel uyumlu ; ayraçlı, BOM'lu) ──
+export const kapaliMetin = (k = []) => kapatmaSirala(k).map((x) => `${GUN_ADLARI[x.gun]} ${x.blok}`).join(", ");
+export function ascCsv(atamalar, ogretmenler, ayar = {}) {
+  const dahil = dahilOgretmenler(ogretmenler, ayar.haricler).slice().sort((a, b) => String(a.ad).localeCompare(String(b.ad), "tr"));
+  const hucre = (v) => {
+    const s = String(v ?? "");
+    return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const satirlar = [["Öğretmen", "Branş", "Talep Türü", "Boş Gün", "Kapalı Saatler", "Durum"]];
+  dahil.forEach((o) => {
+    const a = atamalar[o.id] || {};
+    satirlar.push([
+      o.ad, o.brans || "", a.talepYok ? "Talep girmedi (boş gün istemiyor)" : TURLER[a.tur]?.ad || "",
+      a.bosGun ? GUN_ADLARI[a.bosGun] : "", kapaliMetin(a.kapaliSaatler || []),
+      a.durum === "yerlesemedi" ? "Yerleşemedi" : "",
+    ]);
+  });
+  return "﻿" + satirlar.map((r) => r.map(hucre).join(";")).join("\r\n");
+}
