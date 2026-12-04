@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ders Programı Talebi</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { font-family: "Segoe UI", sans-serif; background: #f0f4f8; color: #1a1d2e; transition: background .25s; min-height: 100vh; }
+      .topbar { background: #1557b0; color: white; padding: 13px 24px; display: flex; justify-content: space-between; align-items: center; }
+      .topbar h1 { font-size: 16px; font-weight: 700; }
+      .btn { padding: 9px 18px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+      .btn:disabled { opacity: .5; cursor: default; }
+      .btn-sm { padding: 5px 10px; font-size: 12px; }
+      .btn-yesil { background: #34a853; color: white; }
+      .btn-gri { background: #e8eaed; color: #333; }
+      .btn-beyaz { background: white; color: #1557b0; }
+      .icerik { max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; }
+      .kart { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 14px; }
+      .kart-baslik { font-size: 15px; font-weight: 700; color: #333; margin-bottom: 10px; }
+      .soluk { color: #6b7280; font-size: 13px; }
+      .bilgi { background: #e8f0fe; color: #1a3d7c; padding: 10px 12px; border-radius: 8px; font-size: 14px; margin-top: 10px; }
+      .uyari { background: #fff3cd; color: #7a4f00; padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; margin-top: 10px; }
+      .kapali { background: #fdecea; color: #b3261e; padding: 12px; border-radius: 8px; font-size: 15px; font-weight: 700; text-align: center; margin-bottom: 14px; }
+      .hata-liste { margin-top: 10px; color: #b3261e; font-size: 13px; padding-left: 18px; }
+      .turler { display: flex; flex-direction: column; gap: 8px; }
+      .tur { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid #e0e4ea; border-radius: 10px; cursor: pointer; background: white; font-size: 15px; font-weight: 600; }
+      .tur:hover { border-color: #1a73e8; }
+      .tur.secili { border-color: #1557b0; box-shadow: 0 2px 6px rgba(21,87,176,.25); }
+      .tur .nokta { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); flex: none; }
+      .tur.salt { cursor: default; }
+      .alan { margin-top: 14px; }
+      .alan label.baslik { display: block; font-size: 13px; font-weight: 700; color: #444; margin-bottom: 6px; }
+      select, textarea { width: 100%; padding: 9px 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; font-family: inherit; background: white; }
+      textarea { min-height: 80px; resize: vertical; }
+      select:focus, textarea:focus { outline: none; border-color: #1a73e8; }
+      .gunler { display: flex; gap: 8px; flex-wrap: wrap; }
+      .gun { padding: 10px 14px; border: 2px solid #d0d7e2; border-radius: 10px; background: white; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; min-width: 96px; }
+      .gun.secili { background: #1557b0; border-color: #1557b0; color: white; }
+      .gun:disabled { cursor: default; }
+      .blok-satir { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+      .blok-satir .ad { min-width: 90px; font-weight: 600; font-size: 14px; }
+      .blok { padding: 7px 14px; border: 2px solid #d0d7e2; border-radius: 8px; background: white; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+      .blok.secili { background: #f9ab00; border-color: #f9ab00; color: #222; }
+      .duzen { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 2px solid #e0e4ea; border-radius: 10px; margin-bottom: 8px; cursor: pointer; background: white; }
+      .duzen.secili { border-color: #c62828; background: #fff5f5; }
+      .duzen b { display: block; margin-bottom: 3px; }
+      .onizleme { margin-top: 14px; font-size: 14px; }
+      .alt { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; }
+      table.izgara { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+      table.izgara th, table.izgara td { border: 1px solid #e3e7ee; padding: 6px 4px; text-align: center; }
+      table.izgara th { background: #f6f8fb; }
+      td.k { background: #fde2e0; color: #b3261e; font-weight: 700; }
+      td.b { background: #d7f0dd; color: #1e7e34; font-weight: 700; }
+      .rozet { display: inline-block; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+      #bildirim { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1e7e34; color: white; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: none; z-index: 1000; }
+      #bildirim.hata { background: #c62828; }
+      .yukleniyor { text-align: center; padding: 40px; color: #666; }
+      @media (max-width: 600px) { .icerik { padding: 12px 10px; } .kart { padding: 14px 12px; } .gun { min-width: 0; flex: 1 1 28%; } }
+    </style>
+    <script>if(new URLSearchParams(location.search).get("embedded"))document.addEventListener("DOMContentLoaded",()=>{document.querySelector("h1")?.remove();const tb=document.querySelector(".topbar");if(tb){const b=document.createElement("button");b.className="btn btn-beyaz";b.style.cssText="padding:6px 14px;font-size:13px;margin-left:auto;";b.textContent="← Menüye Dön";b.onclick=()=>{try{window.parent.ogretmenGeri();}catch(e){}};tb.appendChild(b);}});</script>
+  </head>
+  <body>
+    <div class="topbar"><h1>🗓️ Ders Programı Talebi</h1></div>
+    <div class="icerik">
+      <div id="yukleniyorEl" class="yukleniyor">⏳ Yükleniyor...</div>
+      <div id="ana" style="display:none;"></div>
+    </div>
+    <div id="bildirim"></div>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+      import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+      import {
+        getFirestore, doc, getDoc, getDocs, setDoc, collection, query, where, onSnapshot, serverTimestamp,
+      } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+      import {
+        GUNLER, GUN_ADLARI, TURLER, TUR_KODLARI, AGIR_HASTA_ACIKLAMA, GUN_SAYISI,
+        talepNormalize, talepFormu, talepDogrula, talepSuresiAcik, secilebilirGunler, secilebilirBloklar,
+        bebekBlok, kapaliMetin, saatKapali, talepOzet,
+      } from "./js/ders-talep-kurallar.js";
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyAHTCiicd4b94rG1-jN0STRbwcrLmkYudo",
+        authDomain: "okul-yoklama-sistemi-8081f.firebaseapp.com",
+        projectId: "okul-yoklama-sistemi-8081f",
+        storageBucket: "okul-yoklama-sistemi-8081f.firebasestorage.app",
+        messagingSenderId: "38230047763",
+        appId: "1:38230047763:web:dfab058df8928b66be13e6",
+      };
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+
+      const S = {
+        ogretmen: null,        // { id, ad, brans }
+        ayar: null,            // talepAyarlari/aktif
+        talep: null,           // kayitli talep
+        sonuc: null,           // yayimlanan sonuc
+        form: talepFormu(null),
+        kaydediliyor: false,
+        mesaj: "",
+      };
+
+      const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const tarihMetni = (t) => (t?.toDate ? t.toDate() : t)?.toLocaleDateString?.("tr-TR", { day: "numeric", month: "long", year: "numeric" }) || "—";
+      const zamanMetni = (t) => (t?.toDate ? t.toDate() : t)?.toLocaleString?.("tr-TR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) || "";
+      let _bt = null;
+      function bildir(metin, hata = false) {
+        const el = document.getElementById("bildirim");
+        el.textContent = metin; el.className = hata ? "hata" : ""; el.style.display = "block";
+        clearTimeout(_bt); _bt = setTimeout(() => (el.style.display = "none"), hata ? 5000 : 2200);
+      }
+      const goster = (html) => {
+        document.getElementById("yukleniyorEl").style.display = "none";
+        const el = document.getElementById("ana");
+        el.style.display = "block";
+        el.innerHTML = html;
+      };
+
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) { window.location.href = "/portal.html"; return; }
+        try {
+          const ud = await getDoc(doc(db, "users", user.uid));
+          if (!ud.exists()) { window.location.href = "/portal.html"; return; }
+          const rol = ud.data().rol;
+          if (["admin", "mudur_yardimcisi", "idareci_izleyici"].includes(rol)) {
+            goster(`<div class="kart">Bu sayfa öğretmenler içindir. Talepleri <a href="/ders-talep-admin.html">Ders Talep yönetim ekranından</a> görebilirsiniz.</div>`);
+            return;
+          }
+          const ts = await getDocs(query(collection(db, "teachers"), where("uid", "==", user.uid)));
+          if (ts.empty) { goster(`<div class="kart">Öğretmen kaydınız bulunamadı. Lütfen idareye bildirin.</div>`); return; }
+          const t = ts.docs[0];
+          S.ogretmen = { id: t.id, ad: t.data().ad || "", brans: t.data().brans || "" };
+
+          const ts2 = await getDoc(doc(db, "talepler", S.ogretmen.id));
+          S.talep = ts2.exists() ? ts2.data() : null;
+          S.form = talepFormu(S.talep);
+          // Ayarlar canli: admin sureyi acip kapatinca veya yayimlayinca sayfa guncellenir
+          onSnapshot(doc(db, "talepAyarlari", "aktif"), async (s) => {
+            S.ayar = s.exists() ? s.data() : null;
+            S.sonuc = null;
+            if (S.ayar?.yayimlandi && S.ayar.yayimDonemId) {
+              try {
+                const r = await getDoc(doc(db, "dagitim", S.ayar.yayimDonemId, "sonuclar", S.ogretmen.id));
+                S.sonuc = r.exists() ? r.data() : null;
+              } catch (e) { console.warn(e); }
+            }
+            ciz();
+          }, (e) => goster(`<div class="kart">Ayarlar okunamadı: ${esc(e.message)}</div>`));
+        } catch (e) {
+          goster(`<div class="kart">Yüklenemedi: ${esc(e.message)}</div>`);
+        }
+      });
+
+      const haricMi = () => (S.ayar?.haricler || []).includes(S.ogretmen?.id);
+      const acik = () => talepSuresiAcik(S.ayar) && !haricMi();
+
+      // ── Çizim ──
+      function ciz() {
+        if (haricMi()) {
+          document.body.style.background = "";
+          goster(`<div class="kart">${esc(S.ogretmen.ad)}, bu dönem ders programı talep sistemine dahil değilsiniz.</div>`);
+          return;
+        }
+        const tur = S.form.tur;
+        document.body.style.background = acik() && tur ? TURLER[tur].renk : (S.talep?.tur ? TURLER[S.talep.tur].renk : "");
+        let h = "";
+        h += sonucKarti();
+        h += `<div class="kart"><div class="kart-baslik">${esc(S.ayar?.donem || "Ders programı talebi")}</div>
+          <div class="soluk">Talep süresi: <b>${tarihMetni(S.ayar?.baslangic)}</b> – <b>${tarihMetni(S.ayar?.bitis)}</b></div>
+          ${S.talep ? `<div class="bilgi">Kayıtlı talebiniz: <b>${esc(TURLER[S.talep.tur]?.ad)}</b> — ${esc(talepOzet(S.talep))}${S.talep.durum === "kuraKaybetti" ? " <b>(kura sonucu mazeretsize çevrildi)</b>" : ""}<br><span class="soluk">Son güncelleme: ${zamanMetni(S.talep.guncellenme)}. Yeniden kaydederseniz yalnızca son talebiniz geçerli olur.</span></div>`
+                    : `<div class="soluk" style="margin-top:6px;">Henüz talep girmediniz. Talep girmezseniz size boş gün verilmez.</div>`}
+        </div>`;
+        if (!acik()) {
+          h += `<div class="kapali">Talep süresi kapalı</div>`;
+        } else {
+          h += formKarti();
+        }
+        goster(h);
+        durumCiz();
+      }
+
+      function sonucKarti() {
+        if (!S.ayar?.yayimlandi || !S.sonuc) return "";
+        const s = S.sonuc;
+        const k = s.kapaliSaatler || [];
+        let tablo = `<table class="izgara"><tr><th>Saat</th>${GUNLER.map((g) => `<th>${GUN_ADLARI[g]}</th>`).join("")}</tr>`;
+        for (let saat = 1; saat <= 8; saat++) {
+          tablo += `<tr><th>${saat}</th>${GUNLER.map((g) => {
+            if (s.bosGun === g) return `<td class="b">Boş</td>`;
+            if (saatKapali(k, g, saat)) return `<td class="k">Kapalı</td>`;
+            return "<td></td>";
+          }).join("")}</tr>`;
+        }
+        tablo += "</table>";
+        return `<div class="kart" style="border:2px solid #34a853;"><div class="kart-baslik">📢 Dağıtım sonucunuz</div>
+          <div>Boş gününüz: <b>${s.bosGun ? GUN_ADLARI[s.bosGun] : "Yok"}</b>${s.durum === "yerlesemedi" ? " <span class='soluk'>(idare tarafından değerlendirilecek)</span>" : ""}</div>
+          <div style="margin-top:4px;">Kapalı saatler: <b>${k.length ? esc(kapaliMetin(k)) : "Yok"}</b></div>
+          ${tablo}</div>`;
+      }
+
+      function formKarti() {
+        const f = S.form;
+        let h = `<div class="kart"><div class="kart-baslik">Talep türünü seçin</div><div class="turler">`;
+        const gorunen = f.tur ? [f.tur] : TUR_KODLARI;
+        gorunen.forEach((kod) => {
+          h += `<div class="tur${f.tur === kod ? " secili" : ""}" onclick="turSec('${kod}')">
+            <span class="nokta" style="background:${TURLER[kod].renk}"></span>${esc(TURLER[kod].ad)}</div>`;
+        });
+        h += `</div>`;
+        if (f.tur) h += `<div style="margin-top:8px;"><button class="btn btn-gri btn-sm" onclick="turSec(null)">↩ Başka bir tür seç</button></div>`;
+        h += turAlanlari();
+        h += `<div class="onizleme" id="onizleme"></div><ul class="hata-liste" id="hatalar"></ul>
+          <div class="alt"><button class="btn btn-yesil" id="kaydetBtn" onclick="kaydet()">💾 Kaydet</button>
+          <span class="soluk" id="kaydetNot"></span></div></div>`;
+        return h;
+      }
+
+      function turAlanlari() {
+        const f = S.form;
+        switch (f.tur) {
+          case "bosGunIstiyorum":
+            return `<div class="bilgi">Herhangi bir seçim yapmanız gerekmez. Boş gününüz sistem tarafından verilecektir.</div>`;
+          case "bosGunIstemiyorum":
+            return `<div class="uyari">⚠️ Size boş gün verilmeyecektir.</div>`;
+          case "mazeretliGun":
+            return `<div class="alan"><label class="baslik">Mazeretli gün</label>
+                <select onchange="gunSec(this.value)"><option value="">Gün seçin…</option>${GUNLER.map((g) => `<option value="${g}"${f.gun === g ? " selected" : ""}>${GUN_ADLARI[g]}</option>`).join("")}</select></div>
+              <div class="alan"><label class="baslik">Mazeret açıklaması (zorunlu)</label>
+                <textarea maxlength="1000" placeholder="Mazeretinizi yazın" oninput="aciklamaYaz(this.value)">${esc(f.aciklama)}</textarea></div>
+              <div class="bilgi">Seçtiğiniz günün tamamı kapanır (boş gününüz olur).</div>`;
+          case "cocukOkul":
+          case "bebekBakimi": {
+            const n = GUN_SAYISI[f.tur];
+            const sec = secilebilirGunler(f.tur, f.gunler);
+            let h = `<div class="alan"><label class="baslik">${n} farklı gün seçin (${f.gunler.length}/${n})</label><div class="gunler">`;
+            h += sec.map((g) => `<button class="gun${f.gunler.includes(g) ? " secili" : ""}" onclick="gunAc('${g}')">${GUN_ADLARI[g]}</button>`).join("");
+            h += `</div><div class="soluk" style="margin-top:6px;">Pazartesi ve Cuma aynı talepte seçilemez.</div></div>`;
+            if (f.tur === "cocukOkul" && f.gunler.length) {
+              h += `<div class="alan"><label class="baslik">Her gün için kapatılacak saatler</label>`;
+              GUNLER.filter((g) => f.gunler.includes(g)).forEach((g) => {
+                h += `<div class="blok-satir"><span class="ad">${GUN_ADLARI[g]}</span>${secilebilirBloklar(f.tur).map((b) =>
+                  `<button class="blok${f.bloklar[g] === b ? " secili" : ""}" onclick="blokSec('${g}','${b}')">${b}. saatler</button>`).join("")}</div>`;
+              });
+              h += `</div>`;
+            }
+            if (f.tur === "bebekBakimi") h += `<div class="bilgi">Seçilen günlerin öğleden sonrası (5–8) kapanır. Cuma seçilirse yalnızca 5-6 kapanır. Boş gün verilmez.</div>`;
+            else h += `<div class="bilgi">Toplam 8 saat kapanır. Boş gün verilmez.</div>`;
+            return h;
+          }
+          case "agirHasta":
+            return `<div class="alan"><label class="baslik">Düzen seçin</label>${["A", "B"].map((d) =>
+              `<div class="duzen${f.duzen === d ? " secili" : ""}" onclick="duzenSec('${d}')"><input type="radio" ${f.duzen === d ? "checked" : ""}><div><b>Düzen ${d}</b>${AGIR_HASTA_ACIKLAMA[d]}</div></div>`).join("")}
+              <div class="bilgi">Boş gün verilmez.</div></div>`;
+          case "cumaNamazi":
+            return `<div class="bilgi">Cuma 5-6. saatler otomatik kapanır. Boş gününüz sistem tarafından Salı, Çarşamba veya Perşembe'den verilir.</div>`;
+          default:
+            return "";
+        }
+      }
+
+      // Hatalar ve kaydet dugmesi (yeniden cizmeden; yazi alani odagini kaybetmesin)
+      function durumCiz() {
+        const hl = document.getElementById("hatalar");
+        if (!hl) return;
+        const t = talepNormalize(S.form);
+        const d = talepDogrula(t, { ayar: S.ayar });
+        const goster = S.form.tur && d.hatalar.length;
+        hl.innerHTML = goster ? d.hatalar.map((x) => `<li>${esc(x)}</li>`).join("") : "";
+        document.getElementById("onizleme").innerHTML = S.form.tur && t.kapatmalar.length
+          ? `Kapanacak saatler: <b>${esc(kapaliMetin(t.kapatmalar))}</b>` : "";
+        document.getElementById("kaydetBtn").disabled = !d.gecerli || S.kaydediliyor;
+      }
+
+      // ── Olaylar ──
+      window.turSec = (tur) => {
+        // Tur degisince onceki turun secimleri temizlenir
+        S.form = { ...talepFormu(null), tur };
+        ciz();
+      };
+      window.gunSec = (g) => { S.form.gun = g || null; durumCiz(); };
+      window.aciklamaYaz = (v) => { S.form.aciklama = v; durumCiz(); };
+      window.gunAc = (g) => {
+        const f = S.form;
+        if (f.gunler.includes(g)) { f.gunler = f.gunler.filter((x) => x !== g); delete f.bloklar[g]; }
+        else if (secilebilirGunler(f.tur, f.gunler).includes(g)) f.gunler = [...f.gunler, g];
+        ciz();
+      };
+      window.blokSec = (g, b) => { S.form.bloklar[g] = b; ciz(); };
+      window.duzenSec = (d) => { S.form.duzen = d; ciz(); };
+
+      window.kaydet = async () => {
+        const t = talepNormalize(S.form);
+        const d = talepDogrula(t, { ayar: S.ayar });
+        if (!d.gecerli) { bildir(d.hatalar[0], true); return; }
+        S.kaydediliyor = true; durumCiz();
+        try {
+          // setDoc (merge yok): belgenin tamami yazilir, eski talepten alan kalmaz
+          await setDoc(doc(db, "talepler", S.ogretmen.id), { ...t, guncellenme: serverTimestamp() });
+          const r = await getDoc(doc(db, "talepler", S.ogretmen.id));
+          S.talep = r.data();
+          S.form = talepFormu(S.talep);
+          bildir("Talebiniz kaydedildi.");
+        } catch (e) {
+          bildir("Kaydedilemedi: " + (e.code === "permission-denied" ? "talep süresi kapalı veya talep kurallara uymuyor." : e.message), true);
+        } finally {
+          S.kaydediliyor = false;
+          ciz();
+        }
+      };
+    </script>
+  </body>
+</html>

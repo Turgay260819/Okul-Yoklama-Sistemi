@@ -162,7 +162,7 @@ export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDen
     if (!String(talep.aciklama ?? "").trim()) h.push("Mazeret açıklaması zorunludur.");
   } else if (tur === "cocukOkul") {
     if (k.length !== 4 || new Set(kGunler).size !== 4) h.push("Çocuğu okuldan alma için tam 4 farklı gün seçmelisiniz.");
-    k.forEach((x) => { if (x && GUNLER.includes(x.gun) && !BLOKLAR.includes(x.blok)) h.push(`${GUN_ADLARI[x.gun]}: 5-6 veya 7-8 seçilmeli.`); });
+    k.forEach((x) => { if (x && GUNLER.includes(x.gun) && x.blok != null && !BLOKLAR.includes(x.blok)) h.push(`${GUN_ADLARI[x.gun]}: 5-6 veya 7-8 seçilmeli.`); });
   } else if (tur === "bebekBakimi") {
     if (k.length !== 3 || new Set(kGunler).size !== 3) h.push("Bebek bakımı için tam 3 farklı gün seçmelisiniz.");
     k.forEach((x) => { if (x && GUNLER.includes(x.gun) && x.blok !== bebekBlok(x.gun)) h.push(`${GUN_ADLARI[x.gun]}: ${bebekBlok(x.gun)} kapanmalı.`); });
@@ -374,6 +374,19 @@ export const donemId = (donem) => String(donem || "donem").trim().replace(/[\/\s
 
 // ── aSc dışa aktarımı (CSV, Excel uyumlu ; ayraçlı, BOM'lu) ──
 export const kapaliMetin = (k = []) => kapatmaSirala(k).map((x) => `${GUN_ADLARI[x.gun]} ${x.blok}`).join(", ");
+export const blokSaatleri = (blok) => ({ "5-6": [5, 6], "7-8": [7, 8], "5-8": [5, 6, 7, 8] })[blok] || [];
+export const saatKapali = (kapatmalar = [], gun, saat) => kapatmalar.some((k) => k.gun === gun && blokSaatleri(k.blok).includes(saat));
+
+// Talebin tek satirlik ozeti (listeler icin)
+export function talepOzet(t) {
+  if (!t?.tur) return "";
+  if (t.tur === "mazeretliGun") return `${GUN_ADLARI[t.gun] || "?"} (tüm gün)`;
+  if (t.tur === "agirHasta") return `Düzen ${t.duzen || "?"}: ${kapaliMetin(t.kapatmalar)}`;
+  if (t.tur === "cumaNamazi") return "Cuma 5-6; boş gün Salı/Çarşamba/Perşembe";
+  if (t.kapatmalar?.length) return kapaliMetin(t.kapatmalar);
+  return t.tur === "bosGunIstiyorum" ? "Boş günü sistem verir" : "Boş gün yok";
+}
+
 export function ascCsv(atamalar, ogretmenler, ayar = {}) {
   const dahil = dahilOgretmenler(ogretmenler, ayar.haricler).slice().sort((a, b) => String(a.ad).localeCompare(String(b.ad), "tr"));
   const hucre = (v) => {

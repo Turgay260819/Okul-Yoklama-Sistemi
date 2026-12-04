@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ders Talep Yönetimi</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { font-family: "Segoe UI", sans-serif; background: #f0f4f8; color: #1a1d2e; }
+      .topbar { background: #1557b0; color: white; padding: 13px 24px; display: flex; justify-content: space-between; align-items: center; }
+      .topbar h1 { font-size: 16px; font-weight: 700; }
+      .btn { padding: 8px 16px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+      .btn:disabled { opacity: .45; cursor: not-allowed; }
+      .btn-sm { padding: 5px 10px; font-size: 12px; }
+      .btn-yesil { background: #34a853; color: white; }
+      .btn-mavi { background: #1a73e8; color: white; }
+      .btn-gri { background: #e8eaed; color: #333; }
+      .btn-kirmizi { background: #ea4335; color: white; }
+      .btn-turuncu { background: #f9ab00; color: #222; }
+      .btn-beyaz { background: white; color: #1557b0; }
+      .icerik { max-width: 1200px; margin: 0 auto; padding: 18px 16px 40px; }
+      .kart { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 14px; }
+      .kart-baslik { font-size: 15px; font-weight: 700; color: #333; margin-bottom: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .sekme-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+      .sekme-btn { padding: 8px 14px; border: 2px solid #d0d7e2; background: white; border-radius: 20px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; color: #444; }
+      .sekme-btn.aktif { background: #1557b0; border-color: #1557b0; color: white; }
+      .sekme-btn .sayi { background: #ea4335; color: white; border-radius: 10px; padding: 0 7px; margin-left: 4px; font-size: 11px; }
+      .satir { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 10px; }
+      .alan { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #555; }
+      select, input[type=text], input[type=search], input[type=date], input[type=number] { padding: 8px 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 13px; font-family: inherit; background: white; }
+      select:focus, input:focus { outline: none; border-color: #1a73e8; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th, td { padding: 7px 8px; border-bottom: 1px solid #eef0f3; text-align: left; vertical-align: top; }
+      th { background: #f6f8fb; font-size: 12px; color: #555; position: sticky; top: 0; }
+      .tablo-kap { overflow-x: auto; }
+      .rozet { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+      .soluk { color: #6b7280; font-size: 12px; }
+      .bos { text-align: center; padding: 20px; color: #888; font-size: 14px; }
+      .uyari-k { background: #fdecea; color: #b3261e; border-left: 4px solid #d93025; padding: 10px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 10px; }
+      .uyari-k b { display: block; margin-bottom: 6px; }
+      .uyari-k label { display: inline-flex; align-items: center; gap: 4px; margin: 2px 10px 2px 0; font-size: 13px; color: #333; cursor: pointer; }
+      .tamam { background: #e6f4ea; color: #1e5e2e; padding: 10px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 10px; }
+      .bilgi { background: #e8f0fe; color: #1a3d7c; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 10px; }
+      .sari { background: #fff8e1; color: #8a5a00; padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 10px; }
+      .cipler { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+      .liste { columns: 3 220px; font-size: 13px; }
+      .liste label { display: flex; gap: 6px; align-items: center; padding: 3px 0; break-inside: avoid; cursor: pointer; }
+      td.gb { background: #d7f0dd; color: #1e7e34; font-weight: 700; text-align: center; }
+      td.gk { background: #fde2e0; color: #b3261e; font-size: 12px; text-align: center; }
+      td.g { text-align: center; }
+      td.asim { background: #fdecea; color: #b3261e; font-weight: 700; }
+      tr.yerlesemedi td { background: #fff4f2; }
+      #bildirim { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1e7e34; color: white; padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; display: none; z-index: 1000; max-width: 90vw; }
+      #bildirim.hata { background: #c62828; }
+      .yukleniyor { text-align: center; padding: 40px; color: #666; }
+    </style>
+    <script>if(new URLSearchParams(location.search).get("embedded"))document.addEventListener("DOMContentLoaded",()=>{document.querySelector("h1")?.remove();});</script>
+    <script src="/js/salt-okunur.js"></script>
+  </head>
+  <body>
+    <div class="topbar"><h1>🗓️ Ders Talep Yönetimi</h1></div>
+    <div class="icerik">
+      <div id="yukleniyorEl" class="yukleniyor">⏳ Yükleniyor...</div>
+      <div id="anaIcerik" style="display:none;">
+        <div class="sekme-bar" id="sekmeler"></div>
+        <div id="sekmeIcerik"></div>
+      </div>
+    </div>
+    <div id="bildirim"></div>
+
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+      import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+      import {
+        getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, collection, onSnapshot, writeBatch, serverTimestamp,
+      } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+      import {
+        GUNLER, GUN_ADLARI, TURLER, TUR_KODLARI, VARSAYILAN_LIMIT,
+        talepSuresiAcik, talepOzet, kapaliMetin, dahilOgretmenler, uyarilariHesapla, dagit, yeniTohum,
+        sonucDogrula, atamaDogrula, atamaUygula, donemId, ascCsv, talepNormalize, blokSaatleri,
+      } from "./js/ders-talep-kurallar.js";
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyAHTCiicd4b94rG1-jN0STRbwcrLmkYudo",
+        authDomain: "okul-yoklama-sistemi-8081f.firebaseapp.com",
+        projectId: "okul-yoklama-sistemi-8081f",
+        storageBucket: "okul-yoklama-sistemi-8081f.firebasestorage.app",
+        messagingSenderId: "38230047763",
+        appId: "1:38230047763:web:dfab058df8928b66be13e6",
+      };
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      const AYAR_REF = doc(db, "talepAyarlari", "aktif");
+
+      const S = {
+        rol: "",
+        ogretmenler: [],          // [{ id, ad, brans }] (tum ogretmenler, ada gore)
+        ayar: {},                 // talepAyarlari/aktif
+        talepler: {},             // { ogretmenId: talep }
+        dagitim: null,            // dagitim/{donemId}
+        dagitimDinle: null, dinlenenDonem: null,
+        sekme: "talepler",
+        secili: new Set(),        // mazeretsize cevrilecekler
+        fTur: "", ara: "", sonucAra: "", haricAra: "",
+        taslak: {},               // ayarlar formunda kaydedilmemis degerler
+      };
+      const yazabilir = () => S.rol === "admin" || S.rol === "mudur_yardimcisi";
+
+      const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const trSira = (a, b) => String(a).localeCompare(String(b), "tr", { numeric: true });
+      const tarihAl = (t) => (t?.toDate ? t.toDate() : t instanceof Date ? t : null);
+      const zamanMetni = (t) => tarihAl(t)?.toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) || "";
+      const inputTarih = (t) => tarihAl(t)?.toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" }) || "";
+      const ogr = (id) => S.ogretmenler.find((o) => o.id === id);
+      const rozet = (tur) => tur
+        ? `<span class="rozet" style="background:${TURLER[tur].etiketBg};color:${TURLER[tur].etiket}">${esc(TURLER[tur].ad)}</span>`
+        : `<span class="rozet" style="background:#f1f3f4;color:#888">Talep yok</span>`;
+      const limit = () => Number(S.ayar.gunlukLimit) || VARSAYILAN_LIMIT;
+      const aktifDonemId = () => donemId(S.ayar.donem);
+      const dahil = () => dahilOgretmenler(S.ogretmenler, S.ayar.haricler).sort((a, b) => trSira(a.ad, b.ad));
+      const uyarilar = () => uyarilariHesapla(S.talepler, S.ogretmenler, S.ayar);
+
+      let _bt = null;
+      function bildir(metin, hata = false) {
+        const el = document.getElementById("bildirim");
+        el.textContent = metin; el.className = hata ? "hata" : ""; el.style.display = "block";
+        clearTimeout(_bt); _bt = setTimeout(() => (el.style.display = "none"), hata ? 6000 : 2200);
+      }
+      const hata = (e) => bildir("İşlem yapılamadı: " + (e?.message || e), true);
+
+      // ── Giriş ──
+      onAuthStateChanged(auth, async (user) => {
+        if (!user) { window.location.href = "/portal.html"; return; }
+        const ud = await getDoc(doc(db, "users", user.uid));
+        S.rol = ud.exists() ? ud.data().rol : "";
+        if (!["admin", "mudur_yardimcisi", "idareci_izleyici"].includes(S.rol)) { window.location.href = "/ders-talep.html"; return; }
+        const ts = await getDocs(collection(db, "teachers"));
+        S.ogretmenler = ts.docs.map((d) => ({ id: d.id, ad: d.data().ad || "(adsız)", brans: d.data().brans || "" })).sort((a, b) => trSira(a.ad, b.ad));
+
+        let hazir = 0;
+        const ilk = () => { if (++hazir >= 2) { document.getElementById("yukleniyorEl").style.display = "none"; document.getElementById("anaIcerik").style.display = "block"; } ciz(); };
+        const dinleHata = (e) => bildir("Veri okunamadı: " + e.message, true);
+        onSnapshot(AYAR_REF, (s) => {
+          S.ayar = s.exists() ? s.data() : {};
+          dagitimiDinle();
+          ilk();
+        }, dinleHata);
+        onSnapshot(collection(db, "talepler"), (s) => {
+          S.talepler = Object.fromEntries(s.docs.map((d) => [d.id, d.data()]));
+          ilk();
+        }, dinleHata);
+      });
+
+      // Donem degisince ilgili dagitim belgesi dinlenir
+      function dagitimiDinle() {
+        const id = aktifDonemId();
+        if (S.dinlenenDonem === id) return;
+        S.dagitimDinle?.();
+        S.dinlenenDonem = id;
+        S.dagitim = null;
+        S.dagitimDinle = onSnapshot(doc(db, "dagitim", id), (s) => { S.dagitim = s.exists() ? s.data() : null; ciz(); },
+          (e) => bildir("Dağıtım okunamadı: " + e.message, true));
+      }
+
+      // ── Çizim ──
+      function ciz() {
+        const u = uyarilar().length;
+        const sekmeler = [["ayarlar", "⚙️ Ayarlar"], ["talepler", "📋 Talepler"], ["uyarilar", "⚠️ Uyarılar & Dağıtım" + (u ? `<span class="sayi">${u}</span>` : "")], ["sonuc", "📊 Sonuç"]];
+        document.getElementById("sekmeler").innerHTML = sekmeler.map(([id, ad]) =>
+          `<button class="sekme-btn${S.sekme === id ? " aktif" : ""}" onclick="sekme('${id}')">${ad}</button>`).join("");
+        const el = document.getElementById("sekmeIcerik");
+        // Yazi yazilan alan yeniden cizimde odagini kaybetmesin
+        const odak = document.activeElement?.id;
+        const imlec = document.activeElement?.selectionStart;
+        el.innerHTML = { ayarlar: ayarlarCiz, talepler: taleplerCiz, uyarilar: uyarilarCiz, sonuc: sonucCiz }[S.sekme]();
+        if (odak && document.getElementById(odak)) {
+          const o = document.getElementById(odak);
+          o.focus();
+          if (imlec != null && o.setSelectionRange) try { o.setSelectionRange(imlec, imlec); } catch {}
+        }
+      }
+      window.sekme = (id) => { S.sekme = id; ciz(); };
+
+      function durumSeridi() {
+        const a = S.ayar;
+        const acik = talepSuresiAcik(a);
+        return `<div class="${acik ? "tamam" : "sari"}">${esc(a.donem || "Dönem adı girilmemiş")} —
+          Talep süresi: <b>${inputTarih(a.baslangic) || "?"}</b> – <b>${inputTarih(a.bitis) || "?"}</b>
+          (${acik ? "açık" : "kapalı"}) · Günlük sınır: <b>${limit()}</b> · ${a.yayimlandi ? "<b>Sonuçlar yayımlandı</b>" : "Sonuçlar yayımlanmadı"}</div>`;
+      }
+
+      // ── Ayarlar ──
+      function ayarlarCiz() {
+        const a = S.ayar;
+        const t = S.taslak;
+        const dis = yazabilir() ? "" : "disabled";
+        const haric = new Set(a.haricler || []);
+        const ara = S.haricAra.toLocaleLowerCase("tr");
+        const liste = S.ogretmenler.filter((o) => !ara || o.ad.toLocaleLowerCase("tr").includes(ara) || haric.has(o.id));
+        return durumSeridi() + `
+          <div class="kart"><div class="kart-baslik">Talep ayarları</div>
+            <div class="satir">
+              <label class="alan">Dönem adı<input type="text" id="ayDonem" value="${esc(t.donem ?? a.donem ?? "")}" oninput="taslakYaz('donem', this.value)" placeholder="2026-2027 2. Dönem" ${dis}></label>
+              <label class="alan">Başlangıç<input type="date" id="ayBas" value="${t.bas ?? inputTarih(a.baslangic)}" onchange="taslakYaz('bas', this.value)" ${dis}></label>
+              <label class="alan">Bitiş (gün sonu)<input type="date" id="ayBit" value="${t.bit ?? inputTarih(a.bitis)}" onchange="taslakYaz('bit', this.value)" ${dis}></label>
+              <label class="alan">Günlük boş gün sınırı<input type="number" id="ayLimit" min="1" max="200" value="${t.limit ?? limit()}" oninput="taslakYaz('limit', this.value)" style="width:110px" ${dis}></label>
+              ${yazabilir() ? `<button class="btn btn-yesil" onclick="ayarKaydet()">💾 Kaydet</button>` : ""}
+            </div>
+            <div class="soluk">Öğretmenler yalnızca başlangıç gününün başı ile bitiş gününün sonu arasında talep kaydedebilir. Dönem adı değişirse yeni bir dağıtım belgesi kullanılır.</div>
+          </div>
+          <div class="kart"><div class="kart-baslik">Talebe dahil olmayanlar (müdür, müdür yardımcıları) <span class="rozet" style="background:#e8eaed">${haric.size} kişi</span></div>
+            <div class="soluk" style="margin-bottom:8px;">İşaretlenen kişiler talep listesinde, sınırlarda ve branş sayımında yer almaz.</div>
+            <div class="satir"><input type="search" id="haricAra" placeholder="Öğretmen ara…" value="${esc(S.haricAra)}" oninput="haricAraDegis(this.value)"></div>
+            <div class="liste">${liste.map((o) => `<label><input type="checkbox" ${haric.has(o.id) ? "checked" : ""} ${dis} onchange="haricDegis('${o.id}', this.checked)">${esc(o.ad)} <span class="soluk">${esc(o.brans)}</span></label>`).join("")}</div>
+          </div>`;
+      }
+      window.taslakYaz = (k, v) => { S.taslak[k] = v; };
+      window.haricAraDegis = (v) => { S.haricAra = v; ciz(); };
+      window.ayarKaydet = async () => {
+        const donem = document.getElementById("ayDonem").value.trim();
+        const bas = document.getElementById("ayBas").value;
+        const bit = document.getElementById("ayBit").value;
+        const lim = parseInt(document.getElementById("ayLimit").value, 10);
+        if (!donem) return bildir("Dönem adı girin.", true);
+        if (!bas || !bit) return bildir("Başlangıç ve bitiş tarihlerini girin.", true);
+        if (bas > bit) return bildir("Bitiş tarihi başlangıçtan önce olamaz.", true);
+        if (!(lim >= 1)) return bildir("Günlük sınır en az 1 olmalı.", true);
+        try {
+          await setDoc(AYAR_REF, {
+            donem, gunlukLimit: lim,
+            baslangic: new Date(`${bas}T00:00:00+03:00`),
+            bitis: new Date(`${bit}T23:59:59+03:00`),
+            yayimlandi: S.ayar.yayimlandi === true,
+          }, { merge: true });
+          S.taslak = {};
+          bildir("Ayarlar kaydedildi.");
+        } catch (e) { hata(e); }
+      };
+      window.haricDegis = async (id, isaretli) => {
+        const h = new Set(S.ayar.haricler || []);
+        isaretli ? h.add(id) : h.delete(id);
+        try { await setDoc(AYAR_REF, { haricler: [...h] }, { merge: true }); }
+        catch (e) { hata(e); ciz(); }
+      };
+
+      // ── Talepler ──
+      function taleplerCiz() {
+        const liste = dahil();
+        const girenler = liste.filter((o) => S.talepler[o.id]);
+        const girmeyenler = liste.filter((o) => !S.talepler[o.id]);
+        const say = {};
+        girenler.forEach((o) => (say[S.talepler[o.id].tur] = (say[S.talepler[o.id].tur] || 0) + 1));
+        const ara = S.ara.toLocaleLowerCase("tr");
+        const gorunen = girenler.filter((o) => (!S.fTur || S.talepler[o.id].tur === S.fTur)
+          && (!ara || o.ad.toLocaleLowerCase("tr").includes(ara) || String(o.brans).toLocaleLowerCase("tr").includes(ara)));
+        let h = durumSeridi();
+        h += `<div class="kart"><div class="kart-baslik">Talepler <span class="soluk">${girenler.length} / ${liste.length} öğretmen talep girdi</span></div>
+          <div class="cipler">${TUR_KODLARI.map((t) => `${rozet(t)}<b style="font-size:12px;margin-right:6px">${say[t] || 0}</b>`).join("")}</div>
+          <div class="satir">
+            <select onchange="fTurDegis(this.value)"><option value="">Tüm türler</option>${TUR_KODLARI.map((t) => `<option value="${t}"${S.fTur === t ? " selected" : ""}>${TURLER[t].ad}</option>`).join("")}</select>
+            <input type="search" id="talepAra" placeholder="Öğretmen / branş ara…" value="${esc(S.ara)}" oninput="araDegis(this.value)">
+            ${yazabilir() ? cevirDugmesi() : ""}
+          </div>
+          <div class="tablo-kap"><table><tr>${yazabilir() ? "<th></th>" : ""}<th>Öğretmen</th><th>Branş</th><th>Tür</th><th>Seçilen günler / bloklar</th><th>Mazeret açıklaması</th><th>Durum</th><th>Güncelleme</th></tr>
+          ${gorunen.map((o) => {
+            const t = S.talepler[o.id];
+            const kutu = yazabilir() ? `<td>${t.tur === "mazeretliGun" ? `<input type="checkbox" ${S.secili.has(o.id) ? "checked" : ""} onchange="seciliDegis('${o.id}', this.checked)">` : ""}</td>` : "";
+            return `<tr>${kutu}<td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td>${rozet(t.tur)}</td><td>${esc(talepOzet(t))}</td>
+              <td>${esc(t.aciklama || "")}</td><td>${t.durum === "kuraKaybetti" ? '<span class="rozet" style="background:#fde2e0;color:#b3261e">Kura kaybetti</span>' : '<span class="soluk">Beklemede</span>'}</td>
+              <td class="soluk">${zamanMetni(t.guncellenme)}</td></tr>`;
+          }).join("") || `<tr><td colspan="8" class="bos">Kayıt yok</td></tr>`}
+          </table></div></div>`;
+        h += `<div class="kart"><div class="kart-baslik">Talep girmeyenler <span class="rozet" style="background:#f1f3f4">${girmeyenler.length}</span></div>
+          <div class="soluk" style="margin-bottom:8px;">Dağıtımda “Boş gün istemiyorum” sayılırlar.</div>
+          <div class="liste">${girmeyenler.map((o) => `<div>${esc(o.ad)} <span class="soluk">${esc(o.brans)}</span></div>`).join("") || '<span class="soluk">Herkes talep girdi.</span>'}</div></div>`;
+        const haric = (S.ayar.haricler || []).map(ogr).filter(Boolean);
+        if (haric.length) h += `<div class="kart"><div class="kart-baslik">Dahil olmayanlar</div><div class="soluk">${haric.map((o) => esc(o.ad)).join(", ")}</div></div>`;
+        return h;
+      }
+      const cevirDugmesi = () => {
+        const n = [...S.secili].filter((id) => S.talepler[id]?.tur === "mazeretliGun").length;
+        return `<button class="btn btn-turuncu" ${n ? "" : "disabled"} onclick="mazeretsizeCevir()">🎲 Mazeretsize çevir (${n})</button>`;
+      };
+      window.fTurDegis = (v) => { S.fTur = v; ciz(); };
+      window.araDegis = (v) => { S.ara = v; ciz(); };
+      window.seciliDegis = (id, v) => { v ? S.secili.add(id) : S.secili.delete(id); ciz(); };
+
+      // Kura kaybedenleri mazeretsize cevirir (tum talep yeniden yazilir)
+      window.mazeretsizeCevir = async () => {
+        const ids = [...S.secili].filter((id) => S.talepler[id]?.tur === "mazeretliGun");
+        if (!ids.length) return;
+        const adlar = ids.map((id) => ogr(id)?.ad || id).join(", ");
+        if (!confirm(`${ids.length} öğretmenin mazeretli gün talebi “Mazeretsiz – Boş gün istiyorum” olarak değiştirilecek:\n\n${adlar}\n\nOnaylıyor musunuz?`)) return;
+        try {
+          const b = writeBatch(db);
+          ids.forEach((id) => b.set(doc(db, "talepler", id), { ...talepNormalize({ tur: "bosGunIstiyorum" }), durum: "kuraKaybetti", guncellenme: serverTimestamp() }));
+          await b.commit();
+          S.secili.clear();
+          bildir(`${ids.length} talep mazeretsize çevrildi.`);
+        } catch (e) { hata(e); }
+      };
+
+      // ── Uyarılar & Dağıtım ──
+      function uyarilarCiz() {
+        const u = uyarilar();
+        const acik = talepSuresiAcik(S.ayar);
+        let h = durumSeridi() + `<div class="kart"><div class="kart-baslik">Uyarı paneli</div>`;
+        if (!u.length) h += `<div class="tamam">✓ Gün sınırı ve branş sınırı uyarısı yok.</div>`;
+        else {
+          h += `<div class="bilgi">Sistem kura çekmez. Kurayı çekin, kaybeden öğretmenleri işaretleyip <b>Mazeretsize çevir</b>'e basın.</div>`;
+          u.forEach((x) => {
+            h += `<div class="uyari-k"><b>${esc(x.mesaj)}</b>${x.ogretmenler.map((id) =>
+              `<label>${yazabilir() ? `<input type="checkbox" ${S.secili.has(id) ? "checked" : ""} onchange="seciliDegis('${id}', this.checked)">` : ""}${esc(ogr(id)?.ad || id)} <span class="soluk">${esc(ogr(id)?.brans || "")}</span></label>`).join("")}</div>`;
+          });
+          if (yazabilir()) h += cevirDugmesi();
+        }
+        h += `</div>`;
+        const neden = !yazabilir() ? "Görüntüleme yetkiniz var." : acik ? "Talep süresi kapanmadan dağıtım başlatılamaz." : u.length ? "Önce bütün uyarıları giderin." : !S.ayar.donem ? "Ayarlardan dönem adını girin." : "";
+        h += `<div class="kart"><div class="kart-baslik">Dağıtım</div>
+          ${S.dagitim ? `<div class="sari">Bu dönem için ${zamanMetni(S.dagitim.olusturma)} tarihli bir dağıtım var (tohum ${S.dagitim.seed}). Yeniden başlatırsanız elle yapılan değişiklikler silinir${S.ayar.yayimlandi ? " ve yayım kaldırılır" : ""}.</div>` : ""}
+          <div class="satir">
+            <label class="alan">Tohum (boş bırakılırsa yeni)<input type="number" id="tohumGir" placeholder="ör. ${S.dagitim?.seed || 123456}" style="width:180px"></label>
+            <button class="btn btn-mavi" ${neden ? "disabled" : ""} onclick="dagitimBaslat()">▶ Dağıtımı başlat</button>
+          </div>
+          ${neden ? `<div class="soluk">${esc(neden)}</div>` : `<div class="soluk">Aynı tohum ve aynı taleplerle dağıtım aynı sonucu üretir.</div>`}
+        </div>`;
+        return h;
+      }
+      window.dagitimBaslat = async () => {
+        if (uyarilar().length || talepSuresiAcik(S.ayar) || !yazabilir()) return;
+        const g = document.getElementById("tohumGir").value.trim();
+        const seed = g ? (Number(g) >>> 0) : yeniTohum();
+        if (g && !(seed > 0)) return bildir("Tohum pozitif bir sayı olmalı.", true);
+        if (S.dagitim && !confirm("Mevcut dağıtım ve elle yapılan değişiklikler silinecek. Devam edilsin mi?")) return;
+        try {
+          const { atamalar } = dagit(S.ogretmenler, S.talepler, S.ayar, seed);
+          await setDoc(doc(db, "dagitim", aktifDonemId()), {
+            donem: S.ayar.donem, seed, olusturma: serverTimestamp(),
+            gunlukLimit: limit(), haricler: S.ayar.haricler || [], atamalar,
+          });
+          if (S.ayar.yayimlandi) await setDoc(AYAR_REF, { yayimlandi: false }, { merge: true });
+          const yer = Object.values(atamalar).filter((a) => a.durum === "yerlesemedi").length;
+          bildir(`Dağıtım tamamlandı (tohum ${seed})${yer ? ` — ${yer} öğretmen yerleşemedi` : ""}.`, yer > 0);
+          S.sekme = "sonuc"; ciz();
+        } catch (e) { hata(e); }
+      };
+
+      // ── Sonuç ──
+      function sonucCiz() {
+        const d = S.dagitim;
+        if (!d) return durumSeridi() + `<div class="kart bos">Bu dönem için henüz dağıtım yapılmadı.</div>`;
+        const at = d.atamalar || {};
+        const kontrol = sonucDogrula(at, S.ogretmenler, S.ayar);
+        const liste = dahil();
+        const olus = tarihAl(d.olusturma);
+        const sonradan = olus && liste.filter((o) => tarihAl(S.talepler[o.id]?.guncellenme) > olus);
+        const eksik = liste.filter((o) => !at[o.id]);
+        let h = durumSeridi();
+        h += `<div class="kart"><div class="kart-baslik">Dağıtım sonucu <span class="soluk">${zamanMetni(d.olusturma)} · tohum ${d.seed}</span></div>`;
+        if (sonradan?.length) h += `<div class="sari">Dağıtımdan sonra talebi değişen öğretmenler: ${sonradan.map((o) => esc(o.ad)).join(", ")}. Gerekirse dağıtımı yeniden başlatın.</div>`;
+        if (eksik.length) h += `<div class="sari">Dağıtımda olmayan öğretmenler (sonradan eklenmiş/dahil edilmiş): ${eksik.map((o) => esc(o.ad)).join(", ")}.</div>`;
+        h += kontrol.gecerli ? `<div class="tamam">✓ Hiçbir gün ${limit()}'yi, hiçbir branş kendi sınırını aşmıyor.</div>`
+          : kontrol.hatalar.map((x) => `<div class="uyari-k">${esc(x)}</div>`).join("");
+        if (yazabilir()) h += `<div class="satir">
+            ${S.ayar.yayimlandi && S.ayar.yayimDonemId === aktifDonemId()
+              ? `<button class="btn btn-gri" onclick="yayimKaldir()">Yayından kaldır</button>`
+              : `<button class="btn btn-yesil" ${kontrol.gecerli ? "" : "disabled"} onclick="yayimla()">📢 Yayımla</button>`}
+            <button class="btn btn-mavi" onclick="csvIndir()">⬇ aSc listesi (CSV)</button></div>`;
+        else h += `<div class="satir"><button class="btn btn-mavi" onclick="csvIndir()">⬇ aSc listesi (CSV)</button></div>`;
+        h += `</div>`;
+
+        // Gun toplamlari ve brans dagilimi
+        const s = kontrol.sayac, bb = kontrol.bransBilgisi;
+        h += `<div class="kart"><div class="kart-baslik">Günlere göre boş sayısı ve branş dağılımı</div><div class="tablo-kap"><table>
+          <tr><th>Branş (öğretmen / sınır)</th>${GUNLER.map((g) => `<th style="text-align:center">${GUN_ADLARI[g]}</th>`).join("")}</tr>
+          <tr><td><b>Toplam</b> <span class="soluk">(sınır ${limit()})</span></td>${GUNLER.map((g) => `<td class="g${s.gun[g] > limit() ? " asim" : ""}"><b>${s.gun[g]}</b></td>`).join("")}</tr>
+          ${Object.entries(bb).sort((a, b) => trSira(a[1].ad, b[1].ad)).map(([k, v]) =>
+            `<tr><td>${esc(v.ad)} <span class="soluk">(${v.sayi} / ${v.limit})</span></td>${GUNLER.map((g) => {
+              const n = s.bransGun(k, g);
+              return `<td class="g${n > v.limit ? " asim" : ""}">${n || ""}</td>`;
+            }).join("")}</tr>`).join("")}
+          </table></div></div>`;
+
+        const yer = liste.filter((o) => at[o.id]?.durum === "yerlesemedi");
+        if (yer.length) h += `<div class="kart"><div class="kart-baslik" style="color:#b3261e">Yerleşemeyen öğretmenler (${yer.length})</div>
+          <div class="soluk" style="margin-bottom:8px;">Uygun gün kalmadı. Aşağıdaki tabloda elle gün verebilir ya da “Yok” seçerek kararınızı kaydedebilirsiniz.</div>
+          ${yer.map((o) => `<div>${esc(o.ad)} <span class="soluk">${esc(o.brans)} · ${esc(TURLER[at[o.id].tur]?.ad || "")}</span></div>`).join("")}</div>`;
+
+        const ara = S.sonucAra.toLocaleLowerCase("tr");
+        const gorunen = liste.filter((o) => !ara || o.ad.toLocaleLowerCase("tr").includes(ara) || String(o.brans).toLocaleLowerCase("tr").includes(ara));
+        h += `<div class="kart"><div class="kart-baslik">Öğretmen × gün</div>
+          <div class="satir"><input type="search" id="sonucAra" placeholder="Öğretmen / branş ara…" value="${esc(S.sonucAra)}" oninput="sonucAraDegis(this.value)"></div>
+          <div class="tablo-kap"><table><tr><th>Öğretmen</th><th>Branş</th><th>Talep</th>${GUNLER.map((g) => `<th style="text-align:center">${GUN_ADLARI[g]}</th>`).join("")}<th>Boş gün</th><th>Atama</th></tr>
+          ${gorunen.map((o) => {
+            const a = at[o.id];
+            if (!a) return `<tr><td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td colspan="8" class="soluk">Dağıtımda yok</td></tr>`;
+            const hucreler = GUNLER.map((g) => {
+              if (a.bosGun === g) return `<td class="gb">BOŞ</td>`;
+              const k = (a.kapaliSaatler || []).filter((x) => x.gun === g);
+              return k.length ? `<td class="gk">${k.map((x) => blokSaatleri(x.blok).join(",")).join(" ")}</td>` : `<td class="g"></td>`;
+            }).join("");
+            const sec = `<select ${yazabilir() ? "" : "disabled"} onchange="bosGunDegistir('${o.id}', this.value)"><option value="">Yok</option>${GUNLER.map((g) => `<option value="${g}"${a.bosGun === g ? " selected" : ""}>${GUN_ADLARI[g]}</option>`).join("")}</select>`;
+            const tur = { mazeretli: "Mazeretli", sistem: "Sistem", elle: "Elle", yok: "—" }[a.atamaTuru] || "";
+            return `<tr class="${a.durum === "yerlesemedi" ? "yerlesemedi" : ""}"><td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td>${a.talepYok ? rozet(null) : rozet(a.tur)}</td>${hucreler}<td>${sec}</td>
+              <td>${a.durum === "yerlesemedi" ? '<span class="rozet" style="background:#fde2e0;color:#b3261e">Yerleşemedi</span>' : `<span class="soluk">${tur}</span>`}</td></tr>`;
+          }).join("")}
+          </table></div><div class="soluk" style="margin-top:6px;">Kırmızı hücreler kapalı saatleri, yeşil hücreler boş günü gösterir. Elle değişiklik aynı gün ve branş sınırlarıyla denetlenir.</div></div>`;
+        return h;
+      }
+      window.sonucAraDegis = (v) => { S.sonucAra = v; ciz(); };
+
+      const sonucBelgesi = (id, a) => ({
+        ogretmenId: id, ad: ogr(id)?.ad || "", donem: S.ayar.donem || "",
+        tur: a.tur || null, bosGun: a.bosGun || null, kapaliSaatler: a.kapaliSaatler || [],
+        atamaTuru: a.atamaTuru, durum: a.durum, yayim: serverTimestamp(),
+      });
+      const yayindaMi = () => S.ayar.yayimlandi === true && S.ayar.yayimDonemId === aktifDonemId();
+
+      window.bosGunDegistir = async (id, deger) => {
+        const yeniGun = deger || null;
+        const at = S.dagitim?.atamalar || {};
+        const d = atamaDogrula(at, id, yeniGun, { ogretmenler: S.ogretmenler, talepler: S.talepler, ayar: S.ayar });
+        if (!d.gecerli) { bildir(d.hatalar.join(" "), true); ciz(); return; }
+        const yeni = atamaUygula(at, id, yeniGun, S.talepler[id])[id];
+        try {
+          await updateDoc(doc(db, "dagitim", aktifDonemId()), { [`atamalar.${id}`]: yeni });
+          if (yayindaMi()) await setDoc(doc(db, "dagitim", aktifDonemId(), "sonuclar", id), sonucBelgesi(id, yeni));
+          bildir(`${ogr(id)?.ad}: boş gün ${yeniGun ? GUN_ADLARI[yeniGun] : "yok"}.`);
+        } catch (e) { hata(e); ciz(); }
+      };
+
+      window.yayimla = async () => {
+        const at = S.dagitim?.atamalar || {};
+        if (!sonucDogrula(at, S.ogretmenler, S.ayar).gecerli) return bildir("Sınırları aşan gün/branş var; yayımlanamaz.", true);
+        const yer = Object.values(at).filter((a) => a.durum === "yerlesemedi").length;
+        if (!confirm(`Sonuçlar öğretmenlere görünür hale gelecek.${yer ? `\n\nDikkat: ${yer} öğretmen hâlâ “yerleşemedi” durumunda.` : ""}\n\nYayımlansın mı?`)) return;
+        try {
+          const ids = Object.keys(at).filter((id) => !(S.ayar.haricler || []).includes(id));
+          for (let i = 0; i < ids.length; i += 400) {
+            const b = writeBatch(db);
+            ids.slice(i, i + 400).forEach((id) => b.set(doc(db, "dagitim", aktifDonemId(), "sonuclar", id), sonucBelgesi(id, at[id])));
+            await b.commit();
+          }
+          await setDoc(AYAR_REF, { yayimlandi: true, yayimDonemId: aktifDonemId() }, { merge: true });
+          bildir("Sonuçlar yayımlandı.");
+        } catch (e) { hata(e); }
+      };
+      window.yayimKaldir = async () => {
+        if (!confirm("Sonuçlar öğretmenlerden gizlenecek. Devam edilsin mi?")) return;
+        try { await setDoc(AYAR_REF, { yayimlandi: false }, { merge: true }); bildir("Yayım kaldırıldı."); }
+        catch (e) { hata(e); }
+      };
+
+      window.csvIndir = () => {
+        const csv = ascCsv(S.dagitim?.atamalar || {}, S.ogretmenler, S.ayar);
+        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url; a.download = `ders-talep-${aktifDonemId()}.csv`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    </script>
+  </body>
+</html>
