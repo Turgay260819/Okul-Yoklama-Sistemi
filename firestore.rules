@@ -346,6 +346,115 @@ service cloud.firestore {
       allow read: if isLoggedIn();
       allow write: if isYonetim();
     }
+
+    // ── DERS TALEP v2 ──
+    // Sinirlar public/js/ders-talep-kurallar.js (talepDogrula) ile aynidir;
+    // biri degisirse oteki de degismeli.
+    function talepAyarYol() {
+      return /databases/$(database)/documents/talepAyarlari/aktif;
+    }
+    function talepAyar() {
+      return get(talepAyarYol()).data;
+    }
+    // Talep yalnizca admin'in belirledigi baslangic-bitis arasinda yazilir.
+    function talepSuresiAcik() {
+      return exists(talepAyarYol())
+        && talepAyar().get('baslangic', null) is timestamp
+        && talepAyar().get('bitis', null) is timestamp
+        && request.time >= talepAyar().baslangic
+        && request.time <= talepAyar().bitis;
+    }
+    function talepGunleri() {
+      return ['Pa', 'Sa', 'Ca', 'Pe', 'Cu'];
+    }
+    function kapatmaBicimi(x) {
+      return x is map && x.keys().hasOnly(['gun', 'blok']) && x.keys().hasAll(['gun', 'blok']);
+    }
+    // Cocugu okuldan alma: Cuma dahil 5-6 veya 7-8
+    function cocukKapatma(x) {
+      return kapatmaBicimi(x) && x.gun in talepGunleri() && x.blok in ['5-6', '7-8'];
+    }
+    // Bebek bakimi: ogleden sonra; Cuma yalnizca 5-6
+    function bebekKapatma(x) {
+      return kapatmaBicimi(x)
+        && ((x.gun in ['Pa', 'Sa', 'Ca', 'Pe'] && x.blok == '5-8') || (x.gun == 'Cu' && x.blok == '5-6'));
+    }
+    // Farkli gunler ve Pazartesi-Cuma birlikte yok
+    function gunlerUygun(gunler, n) {
+      return gunler.toSet().size() == n && !gunler.hasAll(['Pa', 'Cu']);
+    }
+    function cocukOkulGecerli(k) {
+      return k.size() == 4
+        && cocukKapatma(k[0]) && cocukKapatma(k[1]) && cocukKapatma(k[2]) && cocukKapatma(k[3])
+        && gunlerUygun([k[0].gun, k[1].gun, k[2].gun, k[3].gun], 4);
+    }
+    function bebekBakimiGecerli(k) {
+      return k.size() == 3
+        && bebekKapatma(k[0]) && bebekKapatma(k[1]) && bebekKapatma(k[2])
+        && gunlerUygun([k[0].gun, k[1].gun, k[2].gun], 3);
+    }
+    function agirHastaGecerli(d) {
+      return (d.duzen == 'A' && d.kapatmalar == [
+                {'gun': 'Pa', 'blok': '5-8'}, {'gun': 'Sa', 'blok': '5-8'},
+                {'gun': 'Ca', 'blok': '5-8'}, {'gun': 'Pe', 'blok': '5-8'}])
+          || (d.duzen == 'B' && d.kapatmalar == [
+                {'gun': 'Sa', 'blok': '5-8'}, {'gun': 'Ca', 'blok': '5-8'},
+                {'gun': 'Pe', 'blok': '5-8'}, {'gun': 'Cu', 'blok': '5-6'}]);
+    }
+    // Ogretmenin yazdigi talep: tam alan seti, tek tur, ture ait olmayan alanlar bos.
+    function talepGecerli(d) {
+      let alanlar = ['tur', 'gun', 'kapatmalar', 'duzen', 'aciklama', 'durum', 'guncellenme'];
+      return d.keys().hasOnly(alanlar) && d.keys().hasAll(alanlar)
+        && d.durum == 'beklemede'
+        && d.guncellenme == request.time
+        && d.kapatmalar is list
+        && (
+          (d.tur in ['bosGunIstiyorum', 'bosGunIstemiyorum']
+            && d.gun == null && d.duzen == null && d.aciklama == null && d.kapatmalar.size() == 0)
+          || (d.tur == 'mazeretliGun'
+            && d.gun in talepGunleri() && d.duzen == null && d.kapatmalar.size() == 0
+            && d.aciklama is string && d.aciklama.trim().size() > 0 && d.aciklama.size() <= 1000)
+          || (d.tur == 'cocukOkul'
+            && d.gun == null && d.duzen == null && d.aciklama == null && cocukOkulGecerli(d.kapatmalar))
+          || (d.tur == 'bebekBakimi'
+            && d.gun == null && d.duzen == null && d.aciklama == null && bebekBakimiGecerli(d.kapatmalar))
+          || (d.tur == 'agirHasta'
+            && d.gun == null && d.aciklama == null && agirHastaGecerli(d))
+          || (d.tur == 'cumaNamazi'
+            && d.gun == null && d.duzen == null && d.aciklama == null
+            && d.kapatmalar == [{'gun': 'Cu', 'blok': '5-6'}])
+        );
+    }
+    match /talepAyarlari/{docId} {
+      allow read: if isLoggedIn();
+      allow write: if isYonetim();
+    }
+    // Doc id = teachers/{id}. Ogretmen yalnizca kendi talebini, sure icinde,
+    // kurallara uygun ve tamamini yazarak kaydeder. durum'u yalnizca yonetim degistirir.
+    match /talepler/{ogretmenId} {
+      allow read: if isYonetimOkur() || (isLoggedIn() && kendiOgretmenDocu(ogretmenId));
+      allow create, update: if isYonetim()
+        || (isYazabilir()
+            && kendiOgretmenDocu(ogretmenId)
+            && talepSuresiAcik()
+            && !(ogretmenId in talepAyar().get('haricler', []))
+            && talepGecerli(request.resource.data));
+      allow delete: if isYonetim();
+    }
+    // Dagitim calisma kopyasi yalnizca yonetimde. Ogretmen yalnizca yayimlandiktan
+    // sonra ve yalnizca kendi sonuc belgesini okur.
+    match /dagitim/{donem} {
+      allow read: if isYonetimOkur();
+      allow write: if isYonetim();
+      match /sonuclar/{ogretmenId} {
+        allow read: if isYonetimOkur()
+          || (isLoggedIn()
+              && exists(talepAyarYol())
+              && talepAyar().get('yayimlandi', false) == true
+              && kendiOgretmenDocu(ogretmenId));
+        allow write: if isYonetim();
+      }
+    }
     match /anketler/{docId} {
       allow read: if isLoggedIn();
       allow write: if isYonetim();
