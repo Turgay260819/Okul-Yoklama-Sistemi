@@ -78,6 +78,7 @@
         GUNLER, GUN_ADLARI, TURLER, TUR_KODLARI, VARSAYILAN_LIMIT,
         talepSuresiAcik, talepOzet, kapaliMetin, dahilOgretmenler, uyarilariHesapla, dagit, yeniTohum,
         sonucDogrula, atamaDogrula, atamaUygula, donemId, ascCsv, talepNormalize, blokSaatleri,
+        bosGunOzeti, isimEslestir,
       } from "./js/ders-talep-kurallar.js";
 
       const firebaseConfig = {
@@ -104,6 +105,7 @@
         secili: new Set(),        // mazeretsize cevrilecekler
         fTur: "", ara: "", sonucAra: "", haricAra: "",
         taslak: {},               // ayarlar formunda kaydedilmemis degerler
+        ist: { veri: null, eslesme: {}, kayitli: null, kaydediliyor: false }, // bos gun istatistigi
       };
       const yazabilir = () => S.rol === "admin" || S.rol === "mudur_yardimcisi";
 
@@ -166,21 +168,127 @@
       // ── Çizim ──
       function ciz() {
         const u = uyarilar().length;
-        const sekmeler = [["ayarlar", "⚙️ Ayarlar"], ["talepler", "📋 Talepler"], ["uyarilar", "⚠️ Uyarılar & Dağıtım" + (u ? `<span class="sayi">${u}</span>` : "")], ["sonuc", "📊 Sonuç"]];
+        const sekmeler = [["ayarlar", "⚙️ Ayarlar"], ["talepler", "📋 Talepler"], ["uyarilar", "⚠️ Uyarılar & Dağıtım" + (u ? `<span class="sayi">${u}</span>` : "")], ["sonuc", "📊 Sonuç"], ["istatistik", "📈 Boş gün istatistiği"]];
         document.getElementById("sekmeler").innerHTML = sekmeler.map(([id, ad]) =>
           `<button class="sekme-btn${S.sekme === id ? " aktif" : ""}" onclick="sekme('${id}')">${ad}</button>`).join("");
         const el = document.getElementById("sekmeIcerik");
         // Yazi yazilan alan yeniden cizimde odagini kaybetmesin
         const odak = document.activeElement?.id;
         const imlec = document.activeElement?.selectionStart;
-        el.innerHTML = { ayarlar: ayarlarCiz, talepler: taleplerCiz, uyarilar: uyarilarCiz, sonuc: sonucCiz }[S.sekme]();
+        el.innerHTML = { ayarlar: ayarlarCiz, talepler: taleplerCiz, uyarilar: uyarilarCiz, sonuc: sonucCiz, istatistik: istatistikCiz }[S.sekme]();
         if (odak && document.getElementById(odak)) {
           const o = document.getElementById(odak);
           o.focus();
           if (imlec != null && o.setSelectionRange) try { o.setSelectionRange(imlec, imlec); } catch {}
         }
       }
-      window.sekme = (id) => { S.sekme = id; ciz(); };
+      window.sekme = (id) => { S.sekme = id; ciz(); if (id === "istatistik" && !S.ist.kayitli) istatistikOku(); };
+
+      // ── Boş gün istatistiği (geçmiş programlar) ──
+      // bos_gun_istatistik/{ogretmenId}: ogretmen yalnizca kendininkini okur (ders-talep.html).
+      async function istatistikOku() {
+        try {
+          const s = await getDocs(collection(db, "bos_gun_istatistik"));
+          S.ist.kayitli = new Map(s.docs.map((d) => [d.id, d.data()]));
+        } catch (e) { S.ist.kayitli = new Map(); bildir("İstatistikler okunamadı: " + e.message, true); }
+        if (S.sekme === "istatistik") ciz();
+      }
+      window.istatistikDosya = async (input) => {
+        const f = input.files?.[0];
+        if (!f) return;
+        try {
+          const veri = JSON.parse(await f.text());
+          if (veri?.tur !== "bos_gun_istatistik" || !Array.isArray(veri.ogretmenler)) throw new Error("Bu dosya boş gün istatistiği dosyası değil.");
+          S.ist.veri = veri;
+          const e = isimEslestir(veri.ogretmenler.map((o) => o.ad), S.ogretmenler);
+          S.ist.eslesme = Object.fromEntries(Object.entries(e).map(([ad, x]) => [ad, { ...x, ilk: x.id }]));
+          ciz();
+        } catch (err) { bildir("Dosya okunamadı: " + err.message, true); }
+      };
+      window.istatistikEslestir = (i, id) => {
+        const ad = S.ist.veri.ogretmenler[i].ad;
+        const x = S.ist.eslesme[ad];
+        // Ayni ogretmen baska bir rapor adina verilmisse oradan alinir
+        if (id) Object.entries(S.ist.eslesme).forEach(([a, y]) => { if (a !== ad && y.id === id) y.id = null; });
+        Object.assign(x, { id: id || null, elle: true });
+        ciz();
+      };
+      window.istatistikKaydet = async () => {
+        if (!yazabilir() || !S.ist.veri || S.ist.kaydediliyor) return;
+        const liste = S.ist.veri.ogretmenler.filter((o) => S.ist.eslesme[o.ad]?.id);
+        if (!liste.length) return bildir("Eşleşen öğretmen yok.", true);
+        if (!confirm(`${liste.length} öğretmenin istatistiği kaydedilecek. Her öğretmen yalnızca kendi istatistiğini Program talebi sayfasında görecek. Devam edilsin mi?`)) return;
+        S.ist.kaydediliyor = true; ciz();
+        try {
+          const kim = auth.currentUser?.email || "";
+          for (let i = 0; i < liste.length; i += 400) {
+            const b = writeBatch(db);
+            liste.slice(i, i + 400).forEach((o) => b.set(doc(db, "bos_gun_istatistik", S.ist.eslesme[o.ad].id), {
+              rapor_adi: o.ad, brans: o.brans || "", kapsam: S.ist.veri.kapsam || "", gecmis: o.gecmis,
+              yukleme: serverTimestamp(), yukleyen: kim,
+            }));
+            await b.commit();
+          }
+          bildir(`${liste.length} öğretmenin istatistiği kaydedildi.`);
+          S.ist.veri = null; S.ist.eslesme = {};
+          await istatistikOku();
+        } catch (e) { hata(e); }
+        S.ist.kaydediliyor = false; ciz();
+      };
+      window.istatistikSil = async (id) => {
+        if (!yazabilir() || !confirm(`${ogr(id)?.ad || id} için yüklenen istatistik silinsin mi?`)) return;
+        try {
+          const b = writeBatch(db); b.delete(doc(db, "bos_gun_istatistik", id)); await b.commit();
+          S.ist.kayitli.delete(id); ciz();
+        } catch (e) { hata(e); }
+      };
+
+      function istatistikCiz() {
+        const I = S.ist;
+        let h = `<div class="kart"><div class="kart-baslik">📈 Geçmiş programlarda boş gün istatistiği</div>
+          <div class="bilgi">Her öğretmen yalnızca kendi istatistiğini öğretmen <b>Program talebi</b> sayfasında görür. Rapordaki adlar sistemdeki öğretmenlerle eşleştirilir; <b>⚠ benzer</b> ve <b>✗ eşleşmedi</b> satırlarını kontrol edip gerekirse doğru öğretmeni seçin.</div>
+          ${yazabilir() ? `<label class="alan">İstatistik dosyası (.json)<input type="file" accept=".json,application/json" onchange="istatistikDosya(this)"></label>` : ""}</div>`;
+        if (I.veri) {
+          const ogrSec = (i, secili) => `<select onchange="istatistikEslestir(${i}, this.value)" style="min-width:220px"><option value="">— Eşleştirme yok (kaydedilmez) —</option>
+            ${S.ogretmenler.map((o) => `<option value="${esc(o.id)}"${o.id === secili ? " selected" : ""}>${esc(o.ad)}${o.brans ? " · " + esc(o.brans) : ""}</option>`).join("")}</select>`;
+          const durum = (x) => !x.id ? `<span class="rozet" style="background:#fde2e0;color:#b3261e">✗ Eşleşmedi</span>`
+            : x.elle && x.id !== x.ilk ? `<span class="rozet" style="background:#e8f0fe;color:#1a3d7c">✎ Elle seçildi</span>`
+            : x.guven === "tam" ? `<span class="rozet" style="background:#e6f4ea;color:#1e5e2e">✓ Tam</span>`
+            : `<span class="rozet" style="background:#fff8e1;color:#8a5a00">⚠ Benzer (%${Math.round(x.skor * 100)}), kontrol edin</span>`;
+          const sira = { yok: 0, benzer: 1, tam: 2 };
+          const satirlar = I.veri.ogretmenler.map((o, i) => ({ o, i, x: I.eslesme[o.ad] }))
+            .sort((a, b) => sira[a.x.id ? a.x.guven : "yok"] - sira[b.x.id ? b.x.guven : "yok"] || trSira(a.o.ad, b.o.ad));
+          const n = { tam: 0, benzer: 0, yok: 0 };
+          satirlar.forEach(({ x }) => n[x.id ? x.guven : "yok"]++);
+          const eslesen = new Set(Object.values(I.eslesme).map((x) => x.id).filter(Boolean));
+          const disarida = S.ogretmenler.filter((o) => !eslesen.has(o.id));
+          h += `<div class="kart"><div class="kart-baslik">Ad eşleştirme <span class="soluk">${esc(I.veri.kapsam || "")}</span></div>
+            <div class="satir soluk">${I.veri.ogretmenler.length} öğretmen · ✓ ${n.tam} tam · ⚠ ${n.benzer} benzer · ✗ ${n.yok} eşleşmedi</div>
+            <div class="tablo-kap"><table><tr><th>Rapordaki ad</th><th>Branş</th><th>Program</th><th>Sistemdeki öğretmen</th><th>Durum</th></tr>
+            ${satirlar.map(({ o, i, x }) => `<tr><td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td>${o.gecmis.length}</td>
+              <td>${yazabilir() ? ogrSec(i, x.id) : esc(ogr(x.id)?.ad || "—")}</td><td>${durum(x)}</td></tr>`).join("")}
+            </table></div>
+            ${disarida.length ? `<div class="sari" style="margin-top:10px">Raporda karşılığı bulunmayan sistem öğretmenleri (${disarida.length}): ${disarida.map((o) => esc(o.ad)).join(", ")}</div>` : ""}
+            ${yazabilir() ? `<div class="satir" style="margin-top:10px"><button class="btn btn-yesil" ${I.kaydediliyor ? "disabled" : ""} onclick="istatistikKaydet()">💾 Eşleşenleri kaydet (${eslesen.size})</button>
+              <span class="soluk">Daha önce yüklenen istatistik üzerine yazılır.</span></div>` : ""}</div>`;
+        }
+        if (!I.kayitli) h += `<div class="kart bos">⏳ Kayıtlı istatistikler okunuyor…</div>`;
+        else {
+          const k = [...I.kayitli.entries()].map(([id, d]) => ({ id, d, o: ogr(id) })).sort((a, b) => trSira(a.o?.ad || a.d.rapor_adi, b.o?.ad || b.d.rapor_adi));
+          h += `<div class="kart"><div class="kart-baslik">Kayıtlı istatistikler (${k.length})</div>
+            ${k.length ? `<div class="tablo-kap"><table><tr><th>Öğretmen</th><th>Rapordaki ad</th>${GUNLER.map((g) => `<th>${GUN_ADLARI[g].slice(0, 3)}</th>`).join("")}<th>Toplam</th><th>Pzt+Cuma</th><th>Yükleme</th>${yazabilir() ? "<th></th>" : ""}</tr>
+              ${k.map(({ id, d, o }) => {
+                const z = bosGunOzeti(d.gecmis);
+                return `<tr><td>${esc(o?.ad || "(silinmiş öğretmen)")}</td><td class="soluk">${o && o.ad === d.rapor_adi ? "" : esc(d.rapor_adi)}</td>
+                  ${GUNLER.map((g) => `<td class="g">${z.gunHafta[g]}</td>`).join("")}<td class="g"><b>${z.toplamHafta}</b></td>
+                  <td class="g">${z.pztCumaPay == null ? "—" : "%" + z.pztCumaPay}</td><td class="soluk">${zamanMetni(d.yukleme)}</td>
+                  ${yazabilir() ? `<td><button class="btn btn-gri btn-sm" onclick="istatistikSil('${esc(id)}')">Sil</button></td>` : ""}</tr>`;
+              }).join("")}</table></div>
+              <div class="soluk" style="margin-top:6px">Gün sütunları: o gün tamamen boş geçen hafta sayısı (programların yürürlük süresine göre).</div>`
+            : `<div class="bos">Henüz istatistik yüklenmedi.</div>`}</div>`;
+        }
+        return h;
+      }
 
       function durumSeridi() {
         const a = S.ayar;

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {
   GUNLER, talepNormalize, talepDogrula, secilebilirGunler, uyarilariHesapla, dagit,
   sonucDogrula, atamaDogrula, bransLimiti, CUMA_NAMAZI_GUNLERI, ascCsv, talepFormu,
+  bosGunOzeti, isimEslestir, adBenzerligi,
 } from "../../public/js/ders-talep-kurallar.js";
 
 const AYAR_ACIK = { baslangic: new Date("2026-01-01"), bitis: new Date("2030-01-01"), gunlukLimit: 12 };
@@ -240,4 +241,51 @@ test("İdareciler hariç tutulur; branş sınırı ceil(n/5)", () => {
   assert.equal(Object.keys(atamalar).length, 8);
   const csv = ascCsv(atamalar, ogretmenler, { haricler: ["t000", "t001"] });
   assert.equal(csv.split("\r\n").length, 9);
+});
+
+// ── Geçmiş programlarda boş gün istatistiği ──
+// Rapordaki Berk Garipolan satiri: Sal 4, Car 39.2, Cuma 2, toplam 45.2, Pzt+Cuma %4,
+// bos gunsuz program 0, iki bos gunlu program 2, pencere 0.
+const p = (program, hafta, ders, [Pa, Sa, Ca, Pe, Cu], pencere = 0) => ({ program, tarih: program, hafta, haftalik_ders: ders, gunler: { Pa, Sa, Ca, Pe, Cu }, pencere });
+const BERK = [
+  p("12.09.2025", 4.0, 14, [2, 0, 0, 4, 8]), p("10.10.2025", 16.0, 16, [6, 4, 0, 2, 4]),
+  p("13.02.2026", 5.2, 20, [8, 4, 0, 2, 6]), p("23.03.2026", 3.6, 20, [6, 8, 0, 2, 4]),
+  p("16.04.2026", 2.0, 20, [8, 8, 0, 4, 0]), p("30.04.2026", 8.4, 20, [8, 4, 0, 2, 6]),
+];
+
+test("Boş gün özeti rapordaki değerleri verir", () => {
+  const z = bosGunOzeti(BERK);
+  assert.deepEqual(z.gunHafta, { Pa: 0, Sa: 4, Ca: 39.2, Pe: 0, Cu: 2 });
+  assert.equal(z.toplamHafta, 45.2);
+  assert.equal(z.pztCumaPay, 4);
+  assert.equal(z.bosgunsuzProgram, 0);
+  assert.equal(z.ikiBosgunluProgram, 2);
+  assert.equal(z.haftalikPencere, 0);
+  assert.equal(z.programSayisi, 6);
+  // Hafta agirlikli pencere: (1*1 + 10.2*1 + 25.2*1 + 3.6*4) / 77.4 = 0.66 -> 0.7
+  const ahmet = [p("a", 1, 30, [8, 8, 6, 4, 4], 1), p("b", 10.2, 30, [8, 8, 6, 4, 4], 1), p("c", 25.2, 28, [6, 8, 6, 6, 2], 1),
+    p("d", 3.6, 21, [8, 4, 5, 4, 0], 4), p("e", 37.4, 21, [8, 6, 2, 5, 4], 0)];
+  assert.equal(bosGunOzeti(ahmet).haftalikPencere, 0.7);
+  const hic = bosGunOzeti([p("a", 5, 20, [4, 4, 4, 4, 4])]);
+  assert.equal(hic.toplamHafta, 0);
+  assert.equal(hic.pztCumaPay, null);
+  assert.equal(bosGunOzeti([]).programSayisi, 0);
+});
+
+test("Rapordaki adlar sistemdeki öğretmenlerle eşleşir", () => {
+  const ogretmenler = [
+    { id: "a", ad: "BERK GARİPOLAN" }, { id: "b", ad: "Aybüke Ergeç Çakır" }, { id: "c", ad: "Özlem Salkım Yergök" },
+    { id: "d", ad: "Ahmet Çetin" }, { id: "e", ad: "Aslı Çetin" }, { id: "f", ad: "Yeni Öğretmen" },
+  ];
+  const e = isimEslestir(["Berk Garipolan", "Aybüke Özge Ergeç Çakır", "Oşan Salkım Yergök", "Ahmet Çetin", "Aslı Çetin", "Ebru Sakarya"], ogretmenler);
+  assert.deepEqual([e["Berk Garipolan"].id, e["Berk Garipolan"].guven], ["a", "tam"]);       // büyük harf / İ
+  assert.deepEqual([e["Aybüke Özge Ergeç Çakır"].id, e["Aybüke Özge Ergeç Çakır"].guven], ["b", "benzer"]); // ikinci ad eksik
+  assert.deepEqual([e["Oşan Salkım Yergök"].id, e["Oşan Salkım Yergök"].guven], ["c", "benzer"]); // yazım hatası
+  assert.equal(e["Ahmet Çetin"].id, "d");
+  assert.equal(e["Aslı Çetin"].id, "e");
+  assert.deepEqual([e["Ebru Sakarya"].id, e["Ebru Sakarya"].guven], [null, "yok"]);
+  // Bir ogretmen iki rapor adina verilmez
+  const iki = isimEslestir(["Ahmet Çetin", "Ahmet Cetin"], [{ id: "d", ad: "Ahmet Çetin" }]);
+  assert.equal([iki["Ahmet Çetin"].id, iki["Ahmet Cetin"].id].filter(Boolean).length, 1);
+  assert.ok(adBenzerligi("Ali Veli", "Mehmet Kaya") < 0.75);
 });

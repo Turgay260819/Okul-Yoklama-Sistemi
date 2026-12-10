@@ -455,6 +455,12 @@ service cloud.firestore {
         allow write: if isYonetim();
       }
     }
+    // Gecmis programlarda bos gun istatistigi. Doc id = teachers/{id}.
+    // Ogretmen yalnizca kendi belgesini okur; yalnizca yonetim yukler.
+    match /bos_gun_istatistik/{ogretmenId} {
+      allow read: if isYonetimOkur() || (isLoggedIn() && kendiOgretmenDocu(ogretmenId));
+      allow write: if isYonetim();
+    }
     match /anketler/{docId} {
       allow read: if isLoggedIn();
       allow write: if isYonetim();

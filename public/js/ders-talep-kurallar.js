@@ -373,6 +373,89 @@ export function atamaUygula(atamalar, ogretmenId, yeniGun, talep = null) {
   return { ...atamalar, [ogretmenId]: { ...eski, bosGun: yeniGun ?? null, atamaTuru: "elle", durum: "yerlesti" } };
 }
 
+// ── Geçmiş programlarda boş gün istatistiği ──
+// gecmis: [{ program, tarih, hafta, haftalik_ders, gunler: { Pa..Cu: ders saati }, bos_gunler, pencere, kaynak }]
+// "hafta" programin yaklasik yururlukte kaldigi hafta sayisidir; degerler ona gore agirliklidir.
+const yuvarla1 = (x) => Math.round(x * 10) / 10;
+export function bosGunOzeti(gecmis = []) {
+  const p = (gecmis || []).filter((x) => x && x.gunler);
+  const gunHafta = Object.fromEntries(GUNLER.map((g) => [g, 0]));
+  let sure = 0, pencere = 0, ders = 0, bosgunsuz = 0, ikiBosgunlu = 0;
+  p.forEach((x) => {
+    const h = Number(x.hafta) || 0;
+    const bos = GUNLER.filter((g) => Number(x.gunler[g]) === 0);
+    bos.forEach((g) => (gunHafta[g] += h));
+    if (!bos.length) bosgunsuz++;
+    if (bos.length >= 2) ikiBosgunlu++;
+    sure += h;
+    pencere += h * (Number(x.pencere) || 0);
+    ders += h * (Number(x.haftalik_ders) || 0);
+  });
+  GUNLER.forEach((g) => (gunHafta[g] = yuvarla1(gunHafta[g])));
+  const toplam = yuvarla1(GUNLER.reduce((a, g) => a + gunHafta[g], 0));
+  return {
+    programSayisi: p.length,
+    toplamSure: yuvarla1(sure),
+    gunHafta,
+    toplamHafta: toplam,
+    pztCumaPay: toplam ? Math.round(((gunHafta.Pa + gunHafta.Cu) / toplam) * 100) : null,
+    bosgunsuzProgram: bosgunsuz,
+    ikiBosgunluProgram: ikiBosgunlu,
+    haftalikPencere: sure ? yuvarla1(pencere / sure) : 0,
+    ortalamaDers: sure ? yuvarla1(ders / sure) : 0,
+  };
+}
+
+// ── Rapordaki adları sistemdeki öğretmenlerle eşleştirme ──
+// Turkce karakter ve buyuk/kucuk harf duyarsiz. Donus: { raporAdi: { id, guven: "tam"|"benzer"|"yok", skor } }
+export const adAnahtar = (s) => String(s ?? "").toLocaleLowerCase("tr")
+  .replace(/i̇/g, "i").replace(/ı/g, "i").replace(/ş/g, "s").replace(/ç/g, "c")
+  .replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/â/g, "a").replace(/î/g, "i").replace(/û/g, "u")
+  .replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+function mesafe(a, b) {
+  const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let onceki = d[0];
+    d[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const t = d[j];
+      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, onceki + (a[i - 1] === b[j - 1] ? 0 : 1));
+      onceki = t;
+    }
+  }
+  return d[b.length];
+}
+export function adBenzerligi(a, b) {
+  const x = adAnahtar(a), y = adAnahtar(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+  const harf = 1 - mesafe(x, y) / Math.max(x.length, y.length);
+  // Bir adin butun kelimeleri digerinde varsa (ikinci ad / soyad eklenmis) guclu aday
+  const kx = x.split(" "), ky = y.split(" ");
+  const [kisa, uzun] = kx.length <= ky.length ? [kx, ky] : [ky, kx];
+  const kelime = kisa.length >= 2 && kisa.every((k) => uzun.includes(k)) ? 0.9 : 0;
+  return Math.max(harf, kelime);
+}
+export const AD_ESIK = 0.75;
+export function isimEslestir(raporAdlari, ogretmenler) {
+  const sonuc = {};
+  const kullanilan = new Set();
+  const adaylar = [];
+  raporAdlari.forEach((r) => ogretmenler.forEach((o) => {
+    const skor = adBenzerligi(r, o.ad);
+    if (skor >= AD_ESIK) adaylar.push({ r, id: o.id, skor });
+  }));
+  // En yuksek skordan baslayarak; bir ogretmen tek rapor adina verilir
+  adaylar.sort((a, b) => b.skor - a.skor || (a.r < b.r ? -1 : 1));
+  adaylar.forEach(({ r, id, skor }) => {
+    if (sonuc[r] || kullanilan.has(id)) return;
+    sonuc[r] = { id, guven: skor === 1 ? "tam" : "benzer", skor: Math.round(skor * 100) / 100 };
+    kullanilan.add(id);
+  });
+  raporAdlari.forEach((r) => { if (!sonuc[r]) sonuc[r] = { id: null, guven: "yok", skor: 0 }; });
+  return sonuc;
+}
+
 // ── Dönem adından belge kimliği ──
 export const donemId = (donem) => String(donem || "donem").trim().replace(/[\/\s]+/g, "-") || "donem";
 

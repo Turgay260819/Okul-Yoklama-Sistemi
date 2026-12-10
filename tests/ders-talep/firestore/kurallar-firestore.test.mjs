@@ -34,6 +34,8 @@ async function hazirla(ayar = ayarAcik()) {
     await setDoc(doc(db, "talepAyarlari/aktif"), ayar);
     await setDoc(doc(db, "dagitim/Test/sonuclar/t1"), { bosGun: "Sa" });
     await setDoc(doc(db, "dagitim/Test/sonuclar/t2"), { bosGun: "Ca" });
+    await setDoc(doc(db, "bos_gun_istatistik/t1"), { rapor_adi: "Bir", gecmis: [] });
+    await setDoc(doc(db, "bos_gun_istatistik/t2"), { rapor_adi: "İki", gecmis: [] });
   });
 }
 const ogretmen = (uid = "u1") => env.authenticatedContext(uid).firestore();
@@ -96,4 +98,13 @@ test("Sonuç: yalnızca yayımdan sonra ve yalnızca kendi belgesi", async () =>
   await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), "talepAyarlari/aktif"), { yayimlandi: true }));
   await assertSucceeds(getDoc(doc(ogretmen(), "dagitim/Test/sonuclar/t1")));
   await assertFails(getDoc(doc(ogretmen(), "dagitim/Test/sonuclar/t2")));
+});
+
+test("Boş gün istatistiği: öğretmen yalnızca kendininkini okur, yazamaz; yönetim yazar", async () => {
+  await assertSucceeds(getDoc(doc(ogretmen("u1"), "bos_gun_istatistik/t1")));
+  await assertFails(getDoc(doc(ogretmen("u1"), "bos_gun_istatistik/t2")));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), "bos_gun_istatistik/t1")));
+  await assertFails(setDoc(doc(ogretmen("u1"), "bos_gun_istatistik/t1"), { rapor_adi: "Bir", gecmis: [] }));
+  await assertSucceeds(getDoc(doc(admin(), "bos_gun_istatistik/t2")));
+  await assertSucceeds(setDoc(doc(admin(), "bos_gun_istatistik/t2"), { rapor_adi: "İki", gecmis: [] }));
 });
