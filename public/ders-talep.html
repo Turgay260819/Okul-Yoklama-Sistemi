@@ -50,9 +50,6 @@
       table.izgara { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
       table.izgara th, table.izgara td { border: 1px solid #e3e7ee; padding: 6px 4px; text-align: center; }
       table.izgara th { background: #f6f8fb; }
-      details.ist > summary { cursor: pointer; list-style: none; }
-      details.ist > summary::-webkit-details-marker { display: none; }
-      details.ist > summary .ok { float: right; color: #1557b0; font-size: 13px; font-weight: 600; }
       .ist-gunler { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; }
       .ist-gun { border: 1px solid #e3e7ee; border-radius: 10px; padding: 8px 4px; text-align: center; }
       .ist-gun .ad { font-size: 12px; color: #6b7280; font-weight: 600; }
@@ -63,10 +60,15 @@
       .ist-ozet span { background: #f6f8fb; border-radius: 8px; padding: 6px 10px; }
       .ist-tablo { overflow-x: auto; }
       .kart.ist { overflow: hidden; }
-      .ist-pay { margin-top: 12px; padding: 12px; border-radius: 12px; background: #fff5f5; border: 2px solid #f3b4ae; text-align: center; }
-      .ist-pay .etiket { font-size: 15px; font-weight: 700; color: #b3261e; }
-      .ist-pay .yuzde { font-size: 46px; line-height: 1.1; font-weight: 800; color: #c62828; }
-      .grup-k { margin-top: 10px; padding: 12px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+      .ist-pay { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 10px; }
+      .ist-pay .etiket { font-size: 15px; font-weight: 600; color: #374151; }
+      .ist-pay .yuzde { font-size: 22px; line-height: 1.1; font-weight: 800; }
+      .ist-pay.oncelikli .yuzde { color: #1e7e34; }
+      .ist-pay.onceliksiz .yuzde { color: #8a5a00; }
+      .ist-pay.yasak .yuzde { color: #c62828; font-size: 36px; }
+      details.ayrinti { margin-top: 12px; border-top: 1px solid #e3e7ee; padding-top: 10px; }
+      details.ayrinti > summary { cursor: pointer; color: #1557b0; font-weight: 600; font-size: 14px; }
+      .grup-k { margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.45; }
       .grup-k.oncelikli { background: #e6f4ea; border: 1px solid #a8dab5; color: #1e5e2e; }
       .grup-k.onceliksiz { background: #fff8e1; border: 1px solid #f6d77a; color: #6b4600; }
       .grup-k.yasak { background: #fde2e0; border: 1px solid #f3b4ae; color: #8c1d18; }
@@ -85,7 +87,7 @@
         .ist-gun .ad { font-size: 11px; }
         .ist-gun .deger { font-size: 17px; }
         .ist-ozet span { flex: 1 1 100%; }
-        .ist-pay .yuzde { font-size: 40px; }
+        .ist-pay.yasak .yuzde { font-size: 32px; }
       }
       td.bg { background: #d7f0dd; color: #1e7e34; font-weight: 700; }
       td.k { background: #fde2e0; color: #b3261e; font-weight: 700; }
@@ -115,7 +117,7 @@
       import {
         GUNLER, GUN_ADLARI, TURLER, TUR_KODLARI, AGIR_HASTA_ACIKLAMA, GUN_SAYISI,
         talepNormalize, talepFormu, talepDogrula, talepSuresiAcik, secilebilirGunler, secilebilirBloklar,
-        bebekBlok, kapaliMetin, saatKapali, talepOzet, bosGunOzeti, pztCumaGrubu, PZT_CUMA_UYARI, PZT_CUMA_GRUP_AD,
+        bebekBlok, kapaliMetin, saatKapali, talepOzet, bosGunOzeti, pztCumaGrubu, PZT_CUMA_UYARI,
       } from "./js/ders-talep-kurallar.js";
 
       const firebaseConfig = {
@@ -279,11 +281,7 @@
       }
 
       // Gecmis programlarda bu ogretmenin bos gunleri (yalnizca kendi verisi okunabilir)
-      window.istAc = (el) => {
-        S.istAcik = el.open;
-        const ok = el.querySelector(".ok");
-        if (ok) ok.textContent = el.open ? "Gizle ▲" : "Göster ▼";
-      };
+      window.istAc = (el) => { S.istAcik = el.open; };
       function istatistikKarti(ilk) {
         if (!istVar()) return "";
         const d = S.istatistik;
@@ -294,40 +292,32 @@
         const enGun = enCok > 0 ? GUNLER.filter((g) => z.gunHafta[g] === enCok) : [];
         const sayi = (x) => String(x).replace(".", ",");
         const gecmis = d.gecmis.slice().sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
-        const acikMi = ilk || S.istAcik;
-        const ic = `
-          <div class="ist-pay"><div class="etiket">Pazartesi + Cuma payınız</div><div class="yuzde">${pay == null ? "—" : "%" + sayi(pay)}</div>
-            <div class="soluk">Geçmiş programlardaki boş günlerinizin Pazartesi veya Cuma'ya denk gelen bölümü</div></div>
-          <div class="grup-k ${gr}"><b>${esc(PZT_CUMA_GRUP_AD[gr])}:</b> ${esc(PZT_CUMA_UYARI[gr])}</div>
+        // Ayrinti akordiyonda, kapali baslar
+        const ayrinti = `<details class="ayrinti" ${S.istAcik ? "open" : ""} ontoggle="istAc(this)"><summary>Ayrıntıları göster</summary>
+          <div class="soluk" style="margin-top:8px;">${esc(d.kapsam || "")} · ${z.programSayisi} program${enGun.length ? ` · en çok <b>${enGun.map((g) => GUN_ADLARI[g]).join(", ")}</b>` : " · boş gün yok"}</div>
           <div class="ist-gunler">${GUNLER.map((g) => `<div class="ist-gun${enGun.includes(g) ? " en" : ""}"><div class="ad">${GUN_ADLARI[g]}</div><div class="deger">${sayi(z.gunHafta[g])}</div></div>`).join("")}</div>
-          <div class="soluk" style="margin-top:4px;">Kutulardaki sayı: o gün boş gününüz olarak geçen hafta sayısı (programların yürürlükte kaldığı süreye göre).</div>
+          <div class="soluk" style="margin-top:4px;">Kaç hafta o gün boş gününüzdü.</div>
           <div class="ist-ozet">
             <span>Toplam boş gün: <b>${sayi(z.toplamHafta)} hafta</b></span>
             <span>Boş günsüz program: <b>${z.bosgunsuzProgram} / ${z.programSayisi}</b></span>
-            <span>Haftalık ortalama pencere: <b>${sayi(z.haftalikPencere)} saat</b></span>
+            <span>Ortalama pencere: <b>${sayi(z.haftalikPencere)} saat/hafta</b></span>
           </div>
-          <div class="ist-tablo"><table class="izgara"><tr><th>Program</th><th>Hafta</th><th>Haftalık ders</th>${GUNLER.map((g) => `<th>${GUN_ADLARI[g].slice(0, 3)}</th>`).join("")}<th>Boş gün(ler)</th><th>Pencere</th></tr>
+          <div class="ist-tablo"><table class="izgara"><tr><th>Program</th><th>Hafta</th><th>Ders</th>${GUNLER.map((g) => `<th>${GUN_ADLARI[g].slice(0, 3)}</th>`).join("")}<th>Boş gün</th><th>Pencere</th></tr>
             ${gecmis.map((p) => `<tr><td>${esc(p.program)}</td><td>${sayi(p.hafta)}</td><td>${esc(p.haftalik_ders)}</td>
               ${GUNLER.map((g) => Number(p.gunler?.[g]) === 0 ? `<td class="bg">0</td>` : `<td>${esc(p.gunler?.[g] ?? "")}</td>`).join("")}
               <td>${esc(p.bos_gunler || "")}</td><td>${esc(p.pencere)}</td></tr>`).join("")}
           </table></div>
           <div class="ist-kartlar">${gecmis.map((p) => `<div class="pk"><div class="ust">${esc(p.program)}</div>
-            <div class="soluk">${sayi(p.hafta)} hafta · haftalık ${esc(p.haftalik_ders)} ders · pencere ${esc(p.pencere)}</div>
+            <div class="soluk">${sayi(p.hafta)} hafta · ${esc(p.haftalik_ders)} ders · pencere ${esc(p.pencere)}</div>
             <div class="gn">${GUNLER.map((g) => `<div class="${Number(p.gunler?.[g]) === 0 ? "bg" : ""}"><span class="soluk">${GUN_ADLARI[g].slice(0, 3)}</span><br>${esc(p.gunler?.[g] ?? "")}</div>`).join("")}</div>
             ${p.bos_gunler ? `<div>Boş gün: <b>${esc(p.bos_gunler)}</b></div>` : ""}</div>`).join("")}</div>
-          <div class="soluk" style="margin-top:6px;">Gün sütunları o gün kaç ders saatiniz olduğunu gösterir; <b>0</b> = boş gün. Pencere: gün içindeki boş ders saatleri.</div>`;
-        const baslik = `📈 Geçmiş programlarda boş günleriniz`;
-        const alt = `${esc(d.kapsam || "")} · ${z.programSayisi} programda yer aldınız${enGun.length ? ` · boş gününüz en çok <b>${enGun.map((g) => GUN_ADLARI[g]).join(", ")}</b> günüydü` : " · hiç boş gününüz olmadı"}`;
-        if (ilk) {
-          return `<div class="kart ist"><div class="kart-baslik" style="margin-bottom:4px;">${baslik}</div>
-            <div class="soluk">${esc(S.ogretmen.ad)} · ${alt}</div>${ic}
-            <button class="btn btn-yesil okudum" ${S.onayYaziliyor ? "disabled" : ""} onclick="okudum()">✓ Okudum, talep sayfasına geç</button></div>`;
-        }
-        return `<details class="kart ist" ${acikMi ? "open" : ""} ontoggle="istAc(this)">
-          <summary><div class="kart-baslik" style="margin-bottom:4px;">${baslik} <span class="ok">${acikMi ? "Gizle ▲" : "Göster ▼"}</span></div>
-            <div class="soluk">Pazartesi + Cuma payınız: <b style="color:#c62828;font-size:16px">${pay == null ? "—" : "%" + sayi(pay)}</b> · ${esc(PZT_CUMA_GRUP_AD[gr])}</div>
-            <div class="soluk">${alt}</div></summary>${ic}
+          <div class="soluk" style="margin-top:6px;">Gün sütunu: o günkü ders sayısı (<b>0</b> = boş gün).</div>
         </details>`;
+        return `<div class="kart ist"><div class="kart-baslik" style="margin-bottom:0;">📈 Geçmiş programlarda boş günleriniz</div>
+          <div class="ist-pay ${gr}"><span class="etiket">Pazartesi + Cuma payınız</span><span class="yuzde">${pay == null ? "—" : "%" + sayi(pay)}</span></div>
+          <div class="grup-k ${gr}">${esc(PZT_CUMA_UYARI[gr])}</div>
+          ${ilk ? `<button class="btn btn-yesil okudum" ${S.onayYaziliyor ? "disabled" : ""} onclick="okudum()">✓ Okudum, talep sayfasına geç</button>` : ""}
+          ${ayrinti}</div>`;
       }
 
       function formKarti() {

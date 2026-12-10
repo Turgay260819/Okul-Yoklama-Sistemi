@@ -26,11 +26,11 @@ export function pztCumaGrubu(pay) {
 }
 export const grupAl = (o) => pztCumaGrubu(o?.pztCumaPay);
 export const PZT_CUMA_GRUP_AD = { oncelikli: "Öncelikli", onceliksiz: "Önceliksiz", yasak: "Pzt/Cuma kapalı" };
-export const PZT_CUMA_YASAK_HATA = "Okul içi adaletin sağlanması için Pazartesi ve Cuma mazeretli gün olarak seçilemez.";
+export const PZT_CUMA_YASAK_HATA = "Pazartesi ve Cuma'yı mazeretli gün olarak seçemezsiniz.";
 export const PZT_CUMA_UYARI = {
-  oncelikli: "İstatistiklerinize göre Pazartesi ve Cuma günleri için öncelikli gruptasınız. Bu günlerden birini mazeretli gün olarak isterseniz yerleştirmede önce sizin talebiniz değerlendirilecektir.",
-  onceliksiz: "Pazartesi veya Cuma'yı mazeretli gün olarak isteyebilirsiniz; ancak geçmiş programlarda bu günler size sıkça denk geldiği için öncelikli değilsiniz. Öncelikli gruptaki öğretmenler yerleştikten sonra yer kalırsa talebiniz karşılanır; kalmazsa sistem size başka bir boş gün verir. Anlayışınız için teşekkür ederiz.",
-  yasak: "Geçmiş programlarda boş günlerinizin büyük bölümü Pazartesi veya Cuma'ya denk geldi. Okul içi adaletin sağlanması amacıyla bu dönem Pazartesi ve Cuma günlerini mazeretli gün olarak seçemezsiniz; sistem de size bu günleri boş gün olarak vermeyecektir. Anlayışınız için teşekkür ederiz.",
+  oncelikli: "Pazartesi ve Cuma talebinde önceliklisiniz.",
+  onceliksiz: "Pazartesi veya Cuma isteyebilirsiniz; öncelikli değilsiniz. Yer kalmazsa başka bir gün verilir.",
+  yasak: "Okul içi adalet için bu dönem Pazartesi ve Cuma'yı isteyemezsiniz. Anlayışınız için teşekkür ederiz.",
 };
 
 export const TURLER = {
