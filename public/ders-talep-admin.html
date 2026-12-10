@@ -425,8 +425,31 @@
           <div class="liste">${girmeyenler.map((o) => `<div>${esc(o.ad)} <span class="soluk">${esc(o.brans)}</span></div>`).join("") || '<span class="soluk">Herkes talep girdi.</span>'}</div></div>`;
         const haric = (S.ayar.haricler || []).map(ogr).filter(Boolean);
         if (haric.length) h += `<div class="kart"><div class="kart-baslik">Dahil olmayanlar</div><div class="soluk">${haric.map((o) => esc(o.ad)).join(", ")}</div></div>`;
+        if (yazabilir()) {
+          const n = Object.keys(S.talepler).length;
+          h += `<div class="kart"><div class="kart-baslik" style="color:#b3261e">Talepleri temizle</div>
+            <div class="soluk" style="margin-bottom:8px;">Öğretmenlerin girdiği bütün talepler kalıcı olarak silinir. Dağıtım sonuçları ve istatistik onayları silinmez.</div>
+            <button class="btn" style="background:#c62828;color:white" ${n ? "" : "disabled"} onclick="tumTalepleriSil()">🗑 Tüm talepleri sil (${n})</button></div>`;
+        }
         return h;
       }
+      // Butun talepler silinir (talepler/{ogretmenId}; kural: delete yalnizca isYonetim)
+      window.tumTalepleriSil = async () => {
+        if (!yazabilir()) return;
+        try {
+          const s = await getDocs(collection(db, "talepler"));
+          if (!s.size) return bildir("Silinecek talep yok.");
+          if (!confirm(`${s.size} öğretmenin talebi kalıcı olarak silinecek. Bu işlem geri alınamaz.\n\nDevam edilsin mi?`)) return;
+          if ((prompt("Onaylamak için büyük harflerle SİL yazın:") || "").trim().toLocaleUpperCase("tr") !== "SİL") return bildir("Silme iptal edildi.", true);
+          for (let i = 0; i < s.docs.length; i += 400) {
+            const b = writeBatch(db);
+            s.docs.slice(i, i + 400).forEach((d) => b.delete(d.ref));
+            await b.commit();
+          }
+          S.secili.clear();
+          bildir(`${s.size} talep silindi.`);
+        } catch (e) { hata(e); }
+      };
       const cevirDugmesi = () => {
         const n = [...S.secili].filter((id) => S.talepler[id]?.tur === "mazeretliGun").length;
         return `<button class="btn btn-turuncu" ${n ? "" : "disabled"} onclick="mazeretsizeCevir()">🎲 Mazeretsize çevir (${n})</button>`;
