@@ -371,3 +371,13 @@ test("Yasak gruba sistem Pazartesi/Cuma vermez; elle de verilemez", () => {
   const elle = { ...atamalar, t000: { ...atamalar.t000, bosGun: "Pa" } };
   assert.equal(sonucDogrula(elle, ogretmenler, {}).gecerli, false);
 });
+
+test("Öncelikli grup Pazartesi/Cuma mazeretli günde açıklama yazmak zorunda değil", () => {
+  const bos = (gun) => talepNormalize({ tur: "mazeretliGun", gun, aciklama: "  " });
+  assert.equal(bos("Pa").aciklama, null);
+  assert.equal(talepDogrula(bos("Pa"), { grup: "oncelikli" }).gecerli, true);
+  assert.equal(talepDogrula(bos("Cu"), { grup: "oncelikli" }).gecerli, true);
+  assert.equal(talepDogrula(bos("Sa"), { grup: "oncelikli" }).gecerli, false);
+  assert.equal(talepDogrula(bos("Cu"), { grup: "onceliksiz" }).gecerli, false);
+  assert.equal(talepDogrula(bos("Pa")).gecerli, false); // grup bilinmiyorsa zorunlu
+});

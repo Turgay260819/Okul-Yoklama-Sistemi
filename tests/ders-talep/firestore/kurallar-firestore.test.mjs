@@ -69,8 +69,8 @@ test("Kurala aykırı talepler reddedilir", async () => {
   const db = ogretmen();
   const ret = (x) => assertFails(setDoc(doc(db, "talepler/t1"), talep(x)));
   await ret({ tur: "yok" });
-  await ret({ tur: "mazeretliGun", gun: "Pa", aciklama: "  " });                  // 5. açıklamasız
-  await ret({ tur: "mazeretliGun", gun: "Pa", aciklama: null });
+  await ret({ tur: "mazeretliGun", gun: "Sa", aciklama: "  " });                  // 5. açıklamasız
+  await ret({ tur: "mazeretliGun", gun: "Sa", aciklama: null });
   await ret({ tur: "cocukOkul", kapatmalar: [{ gun: "Sa", blok: "5-6" }, { gun: "Ca", blok: "5-6" }, { gun: "Pe", blok: "5-6" }] }); // 4. üç gün
   await ret({ tur: "cocukOkul", kapatmalar: [{ gun: "Pa", blok: "5-6" }, { gun: "Sa", blok: "5-6" }, { gun: "Ca", blok: "5-6" }, { gun: "Cu", blok: "5-6" }] }); // 1. Pa+Cu
   await ret({ tur: "cocukOkul", kapatmalar: [{ gun: "Sa", blok: "5-6" }, { gun: "Sa", blok: "7-8" }, { gun: "Ca", blok: "5-6" }, { gun: "Pe", blok: "5-6" }] }); // aynı gün
@@ -125,4 +125,16 @@ test("İstatistik onayı: öğretmen yalnızca kendi onayını yazar", async () 
   await assertFails(setDoc(doc(ogretmen("u1"), "bos_gun_onay/t1"), { zaman: serverTimestamp(), fazla: 1 }));
   await assertFails(getDoc(doc(ogretmen("u2"), "bos_gun_onay/t1")));
   await assertSucceeds(getDoc(doc(admin(), "bos_gun_onay/t1")));
+});
+
+test("Öncelikli öğretmen Pazartesi/Cuma'yı açıklamasız kaydedebilir; diğerleri yazmak zorunda", async () => {
+  const t1 = ogretmen("u1"); // t1: pay alani yok -> oncelikli
+  await assertSucceeds(setDoc(doc(t1, "talepler/t1"), talep({ tur: "mazeretliGun", gun: "Pa", aciklama: null })));
+  await assertSucceeds(setDoc(doc(t1, "talepler/t1"), talep({ tur: "mazeretliGun", gun: "Cu", aciklama: null })));
+  await assertFails(setDoc(doc(t1, "talepler/t1"), talep({ tur: "mazeretliGun", gun: "Sa", aciklama: null })));
+  await env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), "bos_gun_istatistik/t1"), { rapor_adi: "Bir", gecmis: [], pzt_cuma_pay: 50 });
+  });
+  await assertFails(setDoc(doc(t1, "talepler/t1"), talep({ tur: "mazeretliGun", gun: "Pa", aciklama: null })));
+  await assertSucceeds(setDoc(doc(t1, "talepler/t1"), talep({ tur: "mazeretliGun", gun: "Pa", aciklama: "Doktor" })));
 });

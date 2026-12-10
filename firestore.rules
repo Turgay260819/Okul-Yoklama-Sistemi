@@ -413,7 +413,8 @@ service cloud.firestore {
             && d.gun == null && d.duzen == null && d.aciklama == null && d.kapatmalar.size() == 0)
           || (d.tur == 'mazeretliGun'
             && d.gun in talepGunleri() && d.duzen == null && d.kapatmalar.size() == 0
-            && d.aciklama is string && d.aciklama.trim().size() > 0 && d.aciklama.size() <= 1000)
+            && ((d.aciklama == null && d.gun in ['Pa', 'Cu'])
+                || (d.aciklama is string && d.aciklama.trim().size() > 0 && d.aciklama.size() <= 1000)))
           || (d.tur == 'cocukOkul'
             && d.gun == null && d.duzen == null && d.aciklama == null && cocukOkulGecerli(d.kapatmalar))
           || (d.tur == 'bebekBakimi'
@@ -441,7 +442,11 @@ service cloud.firestore {
             && talepGecerli(request.resource.data)
             && !(request.resource.data.tur == 'mazeretliGun'
                  && request.resource.data.gun in ['Pa', 'Cu']
-                 && pztCumaYasak(ogretmenId)));
+                 && pztCumaYasak(ogretmenId))
+            // Aciklamasiz Pzt/Cuma yalnizca oncelikli grupta (pay < 45)
+            && !(request.resource.data.tur == 'mazeretliGun'
+                 && request.resource.data.aciklama == null
+                 && pztCumaPayi(ogretmenId) >= 45));
       allow delete: if isYonetim();
     }
     // Dagitim calisma kopyasi yalnizca yonetimde. Ogretmen yalnizca yayimlandiktan
@@ -464,11 +469,14 @@ service cloud.firestore {
       allow read: if isYonetimOkur() || (isLoggedIn() && kendiOgretmenDocu(ogretmenId));
       allow write: if isYonetim();
     }
-    // Pazartesi+Cuma payi %70 ve ustu: Pzt/Cuma mazeretli gun secilemez.
-    // Sinir ders-talep-kurallar.js -> PZT_CUMA.yasakSiniri ile ayni olmali.
-    function pztCumaYasak(ogretmenId) {
+    // Pazartesi+Cuma payi (istatistik yoksa 0 = oncelikli).
+    // Sinirlar ders-talep-kurallar.js -> PZT_CUMA ile ayni olmali: < 45 oncelikli, >= 70 yasak.
+    function pztCumaPayi(ogretmenId) {
       let yol = /databases/$(database)/documents/bos_gun_istatistik/$(ogretmenId);
-      return exists(yol) && get(yol).data.get('pzt_cuma_pay', 0) >= 70;
+      return exists(yol) ? get(yol).data.get('pzt_cuma_pay', 0) : 0;
+    }
+    function pztCumaYasak(ogretmenId) {
+      return pztCumaPayi(ogretmenId) >= 70;
     }
     // Ogretmenin istatistigini gordugu onayi: yalnizca kendisi yazar.
     match /bos_gun_onay/{ogretmenId} {

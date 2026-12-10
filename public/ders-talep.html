@@ -117,7 +117,7 @@
       import {
         GUNLER, GUN_ADLARI, TURLER, TUR_KODLARI, AGIR_HASTA_ACIKLAMA, GUN_SAYISI,
         talepNormalize, talepFormu, talepDogrula, talepSuresiAcik, secilebilirGunler, secilebilirBloklar,
-        bebekBlok, kapaliMetin, saatKapali, talepOzet, bosGunOzeti, pztCumaGrubu, PZT_CUMA_UYARI,
+        bebekBlok, kapaliMetin, saatKapali, talepOzet, bosGunOzeti, pztCumaGrubu, PZT_CUMA_UYARI, mazeretZorunlu,
       } from "./js/ders-talep-kurallar.js";
 
       const firebaseConfig = {
@@ -347,8 +347,9 @@
           case "mazeretliGun":
             return `<div class="alan"><label class="baslik">Mazeretli gün</label>
                 <select onchange="gunSec(this.value)"><option value="">Gün seçin…</option>${secilebilirGunler("mazeretliGun", [], grup()).map((g) => `<option value="${g}"${f.gun === g ? " selected" : ""}>${GUN_ADLARI[g]}</option>`).join("")}</select></div>
-              <div class="alan"><label class="baslik">Mazeret açıklaması (zorunlu)</label>
-                <textarea maxlength="1000" placeholder="Mazeretinizi yazın" oninput="aciklamaYaz(this.value)">${esc(f.aciklama)}</textarea></div>
+              <div class="alan"><label class="baslik">Mazeret açıklaması (${mazeretZorunlu(f.gun, grup()) ? "zorunlu" : "isteğe bağlı"})</label>
+                <textarea maxlength="1000" placeholder="Mazeretinizi yazın" oninput="aciklamaYaz(this.value)">${esc(f.aciklama)}</textarea>
+                ${mazeretZorunlu(f.gun, grup()) ? "" : `<div class="grup-k oncelikli">Önceliklisiniz; Pazartesi/Cuma için mazeret yazmanız gerekmez.</div>`}</div>
               <div class="bilgi">Seçtiğiniz günün tamamı kapanır (boş gününüz olur).</div>
               ${grup() === "yasak" ? `<div class="grup-k yasak">${esc(PZT_CUMA_UYARI.yasak)}</div>`
                 : grup() === "onceliksiz" ? `<div class="grup-k onceliksiz">${esc(PZT_CUMA_UYARI.onceliksiz)}</div>` : ""}`;
@@ -401,7 +402,7 @@
         S.form = { ...talepFormu(null), tur };
         ciz();
       };
-      window.gunSec = (g) => { S.form.gun = g || null; durumCiz(); };
+      window.gunSec = (g) => { S.form.gun = g || null; ciz(); }; // aciklama etiketi gune gore degisir
       window.aciklamaYaz = (v) => { S.form.aciklama = v; durumCiz(); };
       window.gunAc = (g) => {
         const f = S.form;

@@ -25,6 +25,9 @@ export function pztCumaGrubu(pay) {
   return p >= PZT_CUMA.yasakSiniri ? "yasak" : p >= PZT_CUMA.oncelikSiniri ? "onceliksiz" : "oncelikli";
 }
 export const grupAl = (o) => pztCumaGrubu(o?.pztCumaPay);
+// Oncelikli grup Pazartesi/Cuma mazeretli gunde aciklama yazmak zorunda degil.
+// grup bilinmiyorsa (null) zorunlu. firestore.rules -> talepler ile ayni.
+export const mazeretZorunlu = (gun, grup) => !(grup === "oncelikli" && PZT_CUMA_GUNLERI.includes(gun));
 export const PZT_CUMA_GRUP_AD = { oncelikli: "Öncelikli", onceliksiz: "Önceliksiz", yasak: "Pzt/Cuma kapalı" };
 export const PZT_CUMA_YASAK_HATA = "Pazartesi ve Cuma'yı mazeretli gün olarak seçemezsiniz.";
 export const PZT_CUMA_UYARI = {
@@ -180,7 +183,7 @@ export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDen
 
   if (tur === "mazeretliGun") {
     if (!GUNLER.includes(talep.gun)) h.push("Mazeretli gün için bir gün seçmelisiniz.");
-    if (!String(talep.aciklama ?? "").trim()) h.push("Mazeret açıklaması zorunludur.");
+    if (!String(talep.aciklama ?? "").trim() && mazeretZorunlu(talep.gun, grup)) h.push("Mazeret açıklaması zorunludur.");
     if (grup === "yasak" && PZT_CUMA_GUNLERI.includes(talep.gun)) h.push(PZT_CUMA_YASAK_HATA);
   } else if (tur === "cocukOkul") {
     if (k.length !== 4 || new Set(kGunler).size !== 4) h.push("Çocuğu okuldan alma için tam 4 farklı gün seçmelisiniz.");

@@ -94,8 +94,8 @@ Talep süresi kapandıktan sonra admin başlatır. Sıra:
 
 | Grup | Pay | Pazartesi/Cuma mazeretli | Sistemin Pzt/Cuma vermesi |
 |---|---|---|---|
-| Öncelikli | < %45 (istatistiği olmayan da) | Seçebilir, önce yerleşir | Evet |
-| Önceliksiz | %45 – %69 | Seçebilir, öncelikliler yerleştikten sonra | Evet |
+| Öncelikli | < %45 (istatistiği olmayan da) | Seçebilir, önce yerleşir; mazeret açıklaması isteğe bağlı | Evet |
+| Önceliksiz | %45 – %69 | Seçebilir (açıklama zorunlu), öncelikliler yerleştikten sonra | Evet |
 | Yasak | ≥ %70 | Seçemez (form + Firestore kuralı) | Hayır |
 
 - Pazartesi/Cuma mazeretli talepleri: önce öncelikli grup, sonra önceliksiz; grup içinde pay düşük olan önce, eşitlikte tohumlu rastgele. Gün ya da branş sınırına sığmayan otomatik mazeretsize geçer, başka güne yerleşir; admin sonuç tablosunda "Pzt/Cuma'ya sığmadı" notunu görür.

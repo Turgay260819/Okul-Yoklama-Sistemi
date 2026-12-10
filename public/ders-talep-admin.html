@@ -416,7 +416,7 @@
             const t = S.talepler[o.id];
             const kutu = yazabilir() ? `<td>${t.tur === "mazeretliGun" ? `<input type="checkbox" ${S.secili.has(o.id) ? "checked" : ""} onchange="seciliDegis('${o.id}', this.checked)">` : ""}</td>` : "";
             return `<tr>${kutu}<td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td>${payRozet(o)}</td><td>${rozet(t.tur)}</td><td>${esc(talepOzet(t))}</td>
-              <td>${esc(t.aciklama || "")}</td><td>${t.durum === "kuraKaybetti" ? '<span class="rozet" style="background:#fde2e0;color:#b3261e">Kura kaybetti</span>' : '<span class="soluk">Beklemede</span>'}</td>
+              <td>${t.aciklama ? esc(t.aciklama) : t.tur === "mazeretliGun" ? '<span class="soluk">(öncelikli, mazeret gerekmez)</span>' : ""}</td><td>${t.durum === "kuraKaybetti" ? '<span class="rozet" style="background:#fde2e0;color:#b3261e">Kura kaybetti</span>' : '<span class="soluk">Beklemede</span>'}</td>
               <td class="soluk">${zamanMetni(t.guncellenme)}</td></tr>`;
           }).join("") || `<tr><td colspan="9" class="bos">Kayıt yok</td></tr>`}
           </table></div></div>`;
