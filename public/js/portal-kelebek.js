@@ -504,16 +504,19 @@ window.kelebekOdemeDurumu = () => { _odemeAcik = !_odemeAcik; _anaKartCiz(); };
 window.kelebekOdemeFiltre = (f) => { _odemeFiltre = f; _odemeCiz(); };
 window.kelebekOdemeSube = (el) => { el.open ? _odemeAcikSube.add(el.dataset.k) : _odemeAcikSube.delete(el.dataset.k); };
 
-// Sube -> ana listedeki ogrenciler (numaraya gore), ozet sayilarla.
+// Sube -> ogrenciler (numaraya gore), ozet sayilarla. Odeyen tum kayitli
+// ogrenciler (ana listede secili olsun olmasin; "sadece odeyenler" dagitimiyla
+// ayni kume) + ana listede olup odemeyenler.
+const _kayitliMi = (id) => _ogrenciler.some((o) => o.ogrenci_id === id);
 function _odemeVerisi() {
   const subeler = _subeler();
   const satirlar = Object.keys(subeler).sort((a, b) => a.localeCompare(b, "tr", { numeric: true })).map((sube) => {
-    const liste = subeler[sube].filter((o) => _anaSecili.has(o.ogrenci_id))
+    const liste = subeler[sube].filter((o) => _anaSecili.has(o.ogrenci_id) || _odediMi(o.ogrenci_id))
       .map((o) => ({ ...o, odedi: _odediMi(o.ogrenci_id), kayit: _odeme.get(o.ogrenci_id) }));
     return { sube, liste, odedi: liste.filter((x) => x.odedi).length };
   }).filter((s) => s.liste.length);
-  // Odeme yapmis ama ana listede (ya da sistemde) olmayanlar
-  const disarida = [..._odeme.values()].filter((k) => k.odedi && !_anaSecili.has(k.ogrenci_id));
+  // Odeme kaydi olup artik sistemde kayitli olmayanlar (dagitima da girmez)
+  const disarida = [..._odeme.values()].filter((k) => k.odedi && !_kayitliMi(k.ogrenci_id));
   return { satirlar, disarida };
 }
 
@@ -524,7 +527,7 @@ let _odemeZamanTumu = false;
 const _ODEME_ZAMAN_ILK = 20;
 const _zamanMs = (z) => (z?.toMillis ? z.toMillis() : Infinity);
 function _odemeZamanListesi() {
-  return [..._odeme.values()].filter((k) => k.odedi).sort((a, b) => _zamanMs(b.zaman) - _zamanMs(a.zaman));
+  return [..._odeme.values()].filter((k) => k.odedi && _kayitliMi(k.ogrenci_id)).sort((a, b) => _zamanMs(b.zaman) - _zamanMs(a.zaman));
 }
 window.kelebekOdemeZamanAc = (el) => { _odemeZamanAcik = el.open; };
 window.kelebekOdemeZamanTumu = () => { _odemeZamanTumu = !_odemeZamanTumu; _odemeCiz(); };
@@ -560,7 +563,7 @@ function _odemeCiz() {
       <button class="btn btn-mavi btn-sm" onclick="kelebekOdemeYazdir()">🖨 Yazdır</button>
       <button class="btn btn-yesil btn-sm" id="kbOdemeExcelBtn" onclick="kelebekOdemeExcel()">📊 Excel</button></div>
     <div class="sekme-bar" style="margin-bottom:8px;">${fbtn("tumu", "Tümü")}${fbtn("odedi", "Ödeyenler")}${fbtn("odemedi", "Ödemeyenler")}</div>
-    <div style="overflow-x:auto;"><table><thead><tr><th>Şube</th><th>Sınava girecek</th><th>Ödedi</th><th>Ödemedi</th><th>Oran</th></tr></thead><tbody>
+    <div style="overflow-x:auto;"><table><thead><tr><th>Şube</th><th>Öğrenci</th><th>Ödedi</th><th>Ödemedi</th><th>Oran</th></tr></thead><tbody>
       ${satirlar.map((s) => `<tr><td><strong>${esc(s.sube)}</strong></td><td>${s.liste.length}</td><td style="color:#1e7e34;font-weight:700;">${s.odedi}</td>
         <td style="color:${s.liste.length - s.odedi ? "#c5221f" : "inherit"};">${s.liste.length - s.odedi}</td><td>${_oran(s.odedi, s.liste.length)}</td></tr>`).join("")}
       <tr style="font-weight:700;border-top:2px solid var(--border);"><td>Toplam</td><td>${top}</td><td style="color:#1e7e34;">${odedi}</td><td>${top - odedi}</td><td>${_oran(odedi, top)}</td></tr>
@@ -576,7 +579,7 @@ function _odemeCiz() {
             <td style="font-size:12px;color:var(--text2);">${x.odedi ? esc(_kisaZaman(x.kayit?.zaman)) + (x.kayit?.isaretleyen_ad ? " · " + esc(x.kayit.isaretleyen_ad) : "") : ""}</td></tr>`).join("")}
           </tbody></table></div>` : '<div class="bos-mesaj">Bu filtrede öğrenci yok.</div>'}</details>`;
     }).join("")}</div>
-    ${disarida.length ? `<div class="uyari-kutu-sm" style="margin-top:8px;">Ödeme yapmış ama şu an sınava girecekler listesinde olmayan ${disarida.length} öğrenci:
+    ${disarida.length ? `<div class="uyari-kutu-sm" style="margin-top:8px;">Ödeme kaydı olup artık sistemde kayıtlı olmayan ${disarida.length} öğrenci (dağıtıma girmez):
       ${disarida.map((k) => `${esc(k.ad)} (${esc(k.sinif)})`).join(", ")}</div>` : ""}
   </div>`;
 }
@@ -592,10 +595,10 @@ window.kelebekOdemeYazdir = () => {
   const top = satirlar.reduce((a, s) => a + s.liste.length, 0);
   const odedi = satirlar.reduce((a, s) => a + s.odedi, 0);
   let html = `<div class="kb-sayfa">${_odemeBaslik("Şube Özeti")}
-    <table class="kb-tablo"><thead><tr><th>Şube</th><th>Sınava Girecek</th><th>Ödedi</th><th>Ödemedi</th><th>Oran</th></tr></thead><tbody>
+    <table class="kb-tablo"><thead><tr><th>Şube</th><th>Öğrenci</th><th>Ödedi</th><th>Ödemedi</th><th>Oran</th></tr></thead><tbody>
     ${satirlar.map((s) => `<tr><td>${esc(s.sube)}</td><td>${s.liste.length}</td><td>${s.odedi}</td><td>${s.liste.length - s.odedi}</td><td>${_oran(s.odedi, s.liste.length)}</td></tr>`).join("")}
     <tr><th>Toplam</th><th>${top}</th><th>${odedi}</th><th>${top - odedi}</th><th>${_oran(odedi, top)}</th></tr></tbody></table>
-    ${disarida.length ? `<div class="kb-gozetmen" style="margin-top:8px;">Listede olmayıp ödeme yapan: ${disarida.map((k) => `${esc(k.ad)} (${esc(k.sinif)})`).join(", ")}</div>` : ""}</div>`;
+    ${disarida.length ? `<div class="kb-gozetmen" style="margin-top:8px;">Sistemde kayıtlı olmayan ödeme kayıtları: ${disarida.map((k) => `${esc(k.ad)} (${esc(k.sinif)})`).join(", ")}</div>` : ""}</div>`;
   html += satirlar.map((s) => {
     const liste = _filtrele(s.liste);
     if (!liste.length) return "";
@@ -621,7 +624,7 @@ window.kelebekOdemeExcel = async () => {
     const baslik = [[_okulAd], ["KELEBEK SINAV ÖDEME LİSTESİ"], [`${new Date().toLocaleDateString("tr-TR")} · ${_filtreAd()}`], []];
     const top = satirlar.reduce((a, s) => a + s.liste.length, 0);
     const odedi = satirlar.reduce((a, s) => a + s.odedi, 0);
-    const ozet = [...baslik, ["Şube", "Sınava Girecek", "Ödedi", "Ödemedi", "Oran"],
+    const ozet = [...baslik, ["Şube", "Öğrenci", "Ödedi", "Ödemedi", "Oran"],
       ...satirlar.map((s) => [s.sube, s.liste.length, s.odedi, s.liste.length - s.odedi, _oran(s.odedi, s.liste.length)]),
       ["Toplam", top, odedi, top - odedi, _oran(odedi, top)]];
     XLSX.utils.book_append_sheet(wb, sayfaOlustur(XLSX, ozet, [14, 14, 10, 10, 8]), "Özet");
@@ -640,8 +643,8 @@ window.kelebekOdemeExcel = async () => {
         ..._filtrele(s.liste).map((x) => satir(s, x))], gen), t);
     });
     if (disarida.length) {
-      XLSX.utils.book_append_sheet(wb, sayfaOlustur(XLSX, [...baslik, ["Listede olmayıp ödeme yapan öğrenciler"], ["Şube", "No", "Ad Soyad", "İşaretleme Tarihi", "İşaretleyen"],
-        ...disarida.map((k) => [k.sinif, k.no, k.ad, _kisaZaman(k.zaman), k.isaretleyen_ad || ""])], [14, 8, 28, 18, 20]), "Listede Olmayan");
+      XLSX.utils.book_append_sheet(wb, sayfaOlustur(XLSX, [...baslik, ["Sistemde kayıtlı olmayan ödeme kayıtları (dağıtıma girmez)"], ["Şube", "No", "Ad Soyad", "İşaretleme Tarihi", "İşaretleyen"],
+        ...disarida.map((k) => [k.sinif, k.no, k.ad, _kisaZaman(k.zaman), k.isaretleyen_ad || ""])], [14, 8, 28, 18, 20]), "Kayıtlı Olmayan");
     }
     XLSX.writeFile(wb, dosyaAdi(`Kelebek Odeme Listesi ${new Date().toLocaleDateString("tr-TR")}`) + ".xlsx");
   } catch (err) {
@@ -672,14 +675,28 @@ function _duzenleyiciSifirla() {
   _yoklamaForm = null;
 }
 
+// Yeni sinavin salonlari (ad + kapasite) sablon sinavdan gelir: 10 Aralik 2026
+// Okulistik sinavi; o bulunamazsa en son olusturulan sinav.
+const _SABLON_TARIH = "2026-12-10";
+const _SABLON_AD = "okulistik";
+function _sablonSalonlar() {
+  const aday = _sinavListesi.filter((s) => !s.silindi && (s.salonlar || []).some((x) => Number(x.kapasite) > 0));
+  const sablon = aday.find((s) => s.tarih === _SABLON_TARIH && String(s.ad || "").toLocaleLowerCase("tr").includes(_SABLON_AD))
+    || [_sonSinav()].find((s) => s && aday.includes(s));
+  if (!sablon) return { salonlar: [{ ad: "", sinif: "", kapasite: 0 }], kaynak: null };
+  return { kaynak: sablon, salonlar: sablon.salonlar.filter((x) => Number(x.kapasite) > 0)
+    .map((x) => ({ ad: x.ad || "", sinif: x.sinif || "", kapasite: Number(x.kapasite) || 0 })) };
+}
+
 // Yeni sinavin ogrenci secimi ana listeden gelir (ekrandaki son hali). Ana
 // liste hic kaydedilmediyse en son olusturulan (silinmemis) sinavdan.
 window.kelebekYeni = async () => {
   await _anaBekleyenYaz();
   _anaKilitli = true;
   await _odemeleriTazele();
+  const sablon = _sablonSalonlar();
   _sinav = { id: null, ad: "", tarih: bugunHesapla(), saatler: [], sira_no: false, sadece_odeyenler: false,
-    salonlar: [{ ad: "", sinif: "", kapasite: 0 }], dagilim: [], gozetmenler: {} };
+    salonlar: sablon.salonlar, dagilim: [], gozetmenler: {} };
   const onceki = _sonSinav();
   const aktif = new Set(_ogrenciler.map((o) => o.ogrenci_id));
   const kaynak = _anaVar ? _anaSecili : (onceki ? _secimCikar(onceki) : new Set());
@@ -688,8 +705,10 @@ window.kelebekYeni = async () => {
   _sonKayit = null;
   _surumDamga = null;
   _duzenleyiciCiz();
-  if (_anaVar) mesajGoster("kbMesaj", `Öğrenci seçimi güncel ana listeden (Sınava Girecek Öğrenciler) getirildi: ${_secili.size} öğrenci. Bu sınav için değiştirebilirsiniz; ana liste değişmez.`, "bilgi");
-  else if (_secili.size) mesajGoster("kbMesaj", `Öğrenci seçimi «${onceki.ad}» (${trTarih(onceki.tarih)}) sınavından getirildi: ${_secili.size} öğrenci. İstediğiniz gibi değiştirebilirsiniz.`, "bilgi");
+  const salonNot = sablon.kaynak ? ` Salonlar ve kapasiteleri «${sablon.kaynak.ad}» (${trTarih(sablon.kaynak.tarih)}) sınavından getirildi.` : "";
+  if (_anaVar) mesajGoster("kbMesaj", `Öğrenci seçimi güncel ana listeden (Sınava Girecek Öğrenciler) getirildi: ${_secili.size} öğrenci. Bu sınav için değiştirebilirsiniz; ana liste değişmez.${salonNot}`, "bilgi");
+  else if (_secili.size) mesajGoster("kbMesaj", `Öğrenci seçimi «${onceki.ad}» (${trTarih(onceki.tarih)}) sınavından getirildi: ${_secili.size} öğrenci. İstediğiniz gibi değiştirebilirsiniz.${salonNot}`, "bilgi");
+  else if (salonNot) mesajGoster("kbMesaj", salonNot.trim(), "bilgi");
 };
 
 window.kelebekAc = async (id) => {
