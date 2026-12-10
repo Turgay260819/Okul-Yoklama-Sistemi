@@ -68,7 +68,14 @@ test("Diğer doğrulamalar: tür yok, ağır hasta düzenleri, cuma namazı", ()
   assert.equal(talepDogrula(talepNormalize({})).gecerli, false);
   assert.equal(talepDogrula(talepNormalize({ tur: "agirHasta" })).gecerli, false);
   assert.equal(talepDogrula(talepNormalize({ tur: "agirHasta", duzen: "A" })).gecerli, true);
-  assert.equal(talepDogrula(talepNormalize({ tur: "agirHasta", duzen: "B" })).gecerli, true);
+  const b = talepNormalize({ tur: "agirHasta", duzen: "B" });
+  assert.deepEqual(b.kapatmalar, [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Pe", blok: "5-8" }, { gun: "Cu", blok: "5-8" }]);
+  assert.equal(talepDogrula(b).gecerli, true);
+  // Eski Duzen B (Cuma 5-6) artik gecersiz; dagitimda guncel duzen (Cuma 5-8) uygulanir
+  const eskiB = { ...b, kapatmalar: [...b.kapatmalar.slice(0, 3), { gun: "Cu", blok: "5-6" }] };
+  assert.equal(talepDogrula(eskiB).gecerli, false);
+  const { atamalar } = dagit([{ id: "t1", ad: "X", brans: "A" }], { t1: eskiB }, {}, 1);
+  assert.deepEqual(atamalar.t1.kapaliSaatler, b.kapatmalar);
   assert.equal(talepDogrula(talepNormalize({ tur: "agirHasta", duzen: "C" })).gecerli, false);
   const c = talepNormalize({ tur: "cumaNamazi", gun: "Pa", gunler: ["Sa"] });
   assert.deepEqual(c.kapatmalar, [{ gun: "Cu", blok: "5-6" }]);

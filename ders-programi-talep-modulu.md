@@ -40,13 +40,13 @@ Bu belge, Okul Yönetim Portalı'ndaki (Firebase: `okul-yoklama-sistemi-8081f`) 
 
 **Ağır hasta bakımı düzenleri:**
 - Düzen A: Pazartesi, Salı, Çarşamba, Perşembe öğleden sonra (5–8).
-- Düzen B: Salı, Çarşamba, Perşembe öğleden sonra (5–8) + Cuma `5-6`.
+- Düzen B: Salı, Çarşamba, Perşembe, Cuma öğleden sonra (5–8).
 
 ## 3. Doğrulama kuralları (`talepDogrula`)
 
 1. Tam olarak bir talep türü seçilmiş olmalı.
 2. **Pazartesi–Cuma kuralı:** Hiçbir talep hem Pazartesi'yi hem Cuma'yı içeremez. Formda Pazartesi seçilince Cuma, Cuma seçilince Pazartesi seçeneklerden kalkar.
-3. **Cuma kuralı:** Mazeretli kapatmalarda Cuma günü yalnızca `5-6` kapatılabilir. Tek istisna `cocukOkul`: bu türde Cuma için `5-6` veya `7-8` seçilebilir.
+3. **Cuma kuralı:** Mazeretli kapatmalarda Cuma günü yalnızca `5-6` kapatılabilir. İstisnalar: `cocukOkul` türünde Cuma için `5-6` veya `7-8` seçilebilir; `agirHasta` Düzen B'de Cuma `5-8` (tüm öğleden sonra) kapanır.
 4. `cocukOkul`: tam 4 farklı gün, her gün tek blok (`5-6` veya `7-8`).
 5. `bebekBakimi`: tam 3 farklı gün.
 6. `agirHasta`: yalnızca Düzen A veya Düzen B.

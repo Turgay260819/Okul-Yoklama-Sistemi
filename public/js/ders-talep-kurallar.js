@@ -33,12 +33,12 @@ export const AGIR_HASTA_DUZEN = {
   ],
   B: [
     { gun: "Sa", blok: OGLEDEN_SONRA }, { gun: "Ca", blok: OGLEDEN_SONRA },
-    { gun: "Pe", blok: OGLEDEN_SONRA }, { gun: "Cu", blok: "5-6" },
+    { gun: "Pe", blok: OGLEDEN_SONRA }, { gun: "Cu", blok: OGLEDEN_SONRA },
   ],
 };
 export const AGIR_HASTA_ACIKLAMA = {
   A: "Pazartesi, Salı, Çarşamba, Perşembe öğleden sonra (5–8)",
-  B: "Salı, Çarşamba, Perşembe öğleden sonra (5–8) + Cuma 5-6",
+  B: "Salı, Çarşamba, Perşembe, Cuma öğleden sonra (5–8)",
 };
 
 const GUN_SIRA = (g) => GUNLER.indexOf(g);
@@ -151,8 +151,10 @@ export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDen
   // Pazartesi–Cuma kurali
   if (tumGunler.has("Pa") && tumGunler.has("Cu")) h.push("Bir talep hem Pazartesi'yi hem Cuma'yı içeremez.");
 
-  // Cuma kurali: kapatmalarda Cuma yalnizca 5-6 (istisna: cocukOkul 5-6 veya 7-8)
+  // Cuma kurali: kapatmalarda Cuma yalnizca 5-6 (istisnalar: cocukOkul 5-6 veya
+  // 7-8; agirHasta Duzen B 5-8, duzen eslesmesi asagida denetlenir)
   k.filter((x) => x?.gun === "Cu").forEach((x) => {
+    if (tur === "agirHasta") return;
     if (tur === "cocukOkul") { if (!BLOKLAR.includes(x.blok)) h.push("Cuma için 5-6 veya 7-8 seçilmeli."); }
     else if (x.blok !== "5-6") h.push("Cuma günü yalnızca 5-6 kapatılabilir.");
   });
@@ -289,7 +291,9 @@ export function dagit(ogretmenler, talepler, ayar = {}, tohum = 1) {
   // 6) Kapatmalar -> dogrudan sonuca (gun sinirini etkilemez)
   dahil.forEach((o) => {
     const t = talepler[o.id];
-    const kapali = ["cocukOkul", "bebekBakimi", "agirHasta", "cumaNamazi"].includes(t?.tur) ? kopyala(t.kapatmalar || []) : [];
+    // agirHasta: duzenin guncel kapatmalari (eski kayitlardaki Duzen B Cuma 5-6 -> 5-8)
+    const kapali = t?.tur === "agirHasta" && AGIR_HASTA_DUZEN[t.duzen] ? sabitKapatmalar(t.tur, t.duzen)
+      : ["cocukOkul", "bebekBakimi", "agirHasta", "cumaNamazi"].includes(t?.tur) ? kopyala(t.kapatmalar || []) : [];
     ata(o, { kapaliSaatler: kapali });
   });
 

@@ -47,7 +47,7 @@ test("Öğretmen süre içinde kendi geçerli talebini yazar", async () => {
   await assertSucceeds(setDoc(doc(db, "talepler/t1"), talep({ tur: "mazeretliGun", gun: "Pa", aciklama: "Doktor" })));
   await assertSucceeds(setDoc(doc(db, "talepler/t1"), talep({ tur: "cocukOkul", kapatmalar: [{ gun: "Sa", blok: "5-6" }, { gun: "Ca", blok: "7-8" }, { gun: "Pe", blok: "5-6" }, { gun: "Cu", blok: "7-8" }] })));
   await assertSucceeds(setDoc(doc(db, "talepler/t1"), talep({ tur: "bebekBakimi", kapatmalar: [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Cu", blok: "5-6" }] })));
-  await assertSucceeds(setDoc(doc(db, "talepler/t1"), talep({ tur: "agirHasta", duzen: "B", kapatmalar: [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Pe", blok: "5-8" }, { gun: "Cu", blok: "5-6" }] })));
+  await assertSucceeds(setDoc(doc(db, "talepler/t1"), talep({ tur: "agirHasta", duzen: "B", kapatmalar: [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Pe", blok: "5-8" }, { gun: "Cu", blok: "5-8" }] })));
   await assertSucceeds(setDoc(doc(db, "talepler/t1"), talep({ tur: "cumaNamazi", kapatmalar: [{ gun: "Cu", blok: "5-6" }] })));
   await assertSucceeds(getDoc(doc(db, "talepler/t1")));
 });
@@ -74,6 +74,7 @@ test("Kurala aykırı talepler reddedilir", async () => {
   await ret({ tur: "cocukOkul", kapatmalar: [{ gun: "Sa", blok: "5-6" }, { gun: "Sa", blok: "7-8" }, { gun: "Ca", blok: "5-6" }, { gun: "Pe", blok: "5-6" }] }); // aynı gün
   await ret({ tur: "bebekBakimi", kapatmalar: [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Cu", blok: "5-8" }] }); // 2. Cuma 5-8
   await ret({ tur: "agirHasta", duzen: "A", kapatmalar: [] });
+  await ret({ tur: "agirHasta", duzen: "B", kapatmalar: [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Pe", blok: "5-8" }, { gun: "Cu", blok: "5-6" }] }); // eski B
   await ret({ tur: "cumaNamazi", kapatmalar: [{ gun: "Cu", blok: "7-8" }] });
   await ret({ tur: "bosGunIstiyorum", aciklama: "eski alan" });                    // 13. artık alan
   await ret({ tur: "bosGunIstiyorum", durum: "kuraKaybetti" });                     // durum yalnız admin

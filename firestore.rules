@@ -399,7 +399,7 @@ service cloud.firestore {
                 {'gun': 'Ca', 'blok': '5-8'}, {'gun': 'Pe', 'blok': '5-8'}])
           || (d.duzen == 'B' && d.kapatmalar == [
                 {'gun': 'Sa', 'blok': '5-8'}, {'gun': 'Ca', 'blok': '5-8'},
-                {'gun': 'Pe', 'blok': '5-8'}, {'gun': 'Cu', 'blok': '5-6'}]);
+                {'gun': 'Pe', 'blok': '5-8'}, {'gun': 'Cu', 'blok': '5-8'}]);
     }
     // Ogretmenin yazdigi talep: tam alan seti, tek tur, ture ait olmayan alanlar bos.
     function talepGecerli(d) {
