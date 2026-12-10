@@ -374,10 +374,10 @@ service cloud.firestore {
     function cocukKapatma(x) {
       return kapatmaBicimi(x) && x.gun in talepGunleri() && x.blok in ['5-6', '7-8'];
     }
-    // Bebek bakimi: ogleden sonra; Cuma yalnizca 5-6
+    // Bebek bakimi: ogleden sonra; Cuma 5-6 veya 5-8
     function bebekKapatma(x) {
       return kapatmaBicimi(x)
-        && ((x.gun in ['Pa', 'Sa', 'Ca', 'Pe'] && x.blok == '5-8') || (x.gun == 'Cu' && x.blok == '5-6'));
+        && ((x.gun in ['Pa', 'Sa', 'Ca', 'Pe'] && x.blok == '5-8') || (x.gun == 'Cu' && x.blok in ['5-6', '5-8']));
     }
     // Farkli gunler ve Pazartesi-Cuma birlikte yok
     function gunlerUygun(gunler, n) {

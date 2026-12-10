@@ -28,12 +28,19 @@ test("1. cocukOkul: Pazartesi seçiliyken Cuma seçilemez (listede yok) ve kayde
   assert.ok(s.hatalar.some((h) => h.includes("Pazartesi")));
 });
 
-test("2. bebekBakimi: Cuma seçilirse yalnızca 5-6 kaydedilir", () => {
+test("2. bebekBakimi: Cuma varsayılan 5-6, istenirse 5-8", () => {
   const t = talepNormalize({ tur: "bebekBakimi", gunler: ["Sa", "Ca", "Cu"] });
   assert.deepEqual(t.kapatmalar, [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Cu", blok: "5-6" }]);
   assert.equal(talepDogrula(t).gecerli, true);
-  const elle = { ...t, kapatmalar: [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Cu", blok: "5-8" }] };
+  const t8 = talepNormalize({ tur: "bebekBakimi", gunler: ["Sa", "Ca", "Cu"], bloklar: { Cu: "5-8", Sa: "5-6" } });
+  assert.deepEqual(t8.kapatmalar, [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Cu", blok: "5-8" }]);
+  assert.equal(talepDogrula(t8).gecerli, true);
+  assert.equal(talepFormu(t8).bloklar.Cu, "5-8");
+  assert.deepEqual(talepNormalize(talepFormu(t8)), t8);
+  const elle = { ...t, kapatmalar: [{ gun: "Sa", blok: "5-8" }, { gun: "Ca", blok: "5-8" }, { gun: "Cu", blok: "7-8" }] };
   assert.equal(talepDogrula(elle).gecerli, false);
+  const elle2 = { ...t, kapatmalar: [{ gun: "Sa", blok: "5-6" }, { gun: "Ca", blok: "5-8" }, { gun: "Cu", blok: "5-6" }] };
+  assert.equal(talepDogrula(elle2).gecerli, false);
 });
 
 test("3. cocukOkul: Cuma için 7-8 kaydedilebilir", () => {

@@ -368,7 +368,13 @@
               });
               h += `</div>`;
             }
-            if (f.tur === "bebekBakimi") h += `<div class="bilgi">Seçilen günlerin öğleden sonrası (5–8) kapanır. Cuma seçilirse yalnızca 5-6 kapanır. Boş gün verilmez.</div>`;
+            if (f.tur === "bebekBakimi" && f.gunler.includes("Cu")) {
+              const cb = bebekBlok("Cu", f.bloklar.Cu);
+              h += `<div class="alan"><label class="baslik">Cuma kapatılacak saatler</label><div class="blok-satir"><span class="ad">Cuma</span>
+                <button class="blok${cb === "5-6" ? " secili" : ""}" onclick="blokSec('Cu','5-6')">5-6. saatler</button>
+                <button class="blok${cb === "5-8" ? " secili" : ""}" onclick="blokSec('Cu','5-8')">5-8 (tüm öğleden sonra)</button></div></div>`;
+            }
+            if (f.tur === "bebekBakimi") h += `<div class="bilgi">Seçilen günlerin öğleden sonrası (5–8) kapanır. Cuma'da 5-6 veya 5-8 seçebilirsiniz. Boş gün verilmez.</div>`;
             else h += `<div class="bilgi">Toplam 8 saat kapanır. Boş gün verilmez.</div>`;
             return h;
           }

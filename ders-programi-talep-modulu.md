@@ -34,7 +34,7 @@ Bu belge, Okul Yönetim Portalı'ndaki (Firebase: `okul-yoklama-sistemi-8081f`) 
 | `bosGunIstemiyorum` | Boş gün istemiyorum | Varsayılan | Seçince uyarı görür: **"Size boş gün verilmeyecektir."** | Boş gün verilmez |
 | `mazeretliGun` | Mazeretli gün | Mavi | Açılır menüden 1 gün seçer, mazeret açıklamasını yazar (zorunlu) | Seçilen günün tamamı kapanır |
 | `cocukOkul` | Çocuğu okuldan alma | Sarı | 4 farklı gün seçer, her gün için `5-6` veya `7-8` seçer | Toplam 8 saat kapanır, boş gün yok |
-| `bebekBakimi` | Bebek bakımı | Açık pembe | 3 farklı gün seçer | O günlerin öğleden sonrası kapanır; Cuma seçilirse yalnızca `5-6` kapanır. Boş gün yok |
+| `bebekBakimi` | Bebek bakımı | Açık pembe | 3 farklı gün seçer | O günlerin öğleden sonrası kapanır; Cuma seçilirse öğretmen `5-6` veya `5-8` seçer (varsayılan `5-6`). Boş gün yok |
 | `agirHasta` | Ağır hasta bakımı | Kırmızı | İki hazır düzenden birini seçer (aşağıda) | Boş gün yok |
 | `cumaNamazi` | Cuma namazı | Yeşil | Sadece işaretler, başka işlem yok | Cuma `5-6` otomatik kapanır. Boş günü sistem Salı, Çarşamba veya Perşembe'den verir |
 
@@ -46,7 +46,7 @@ Bu belge, Okul Yönetim Portalı'ndaki (Firebase: `okul-yoklama-sistemi-8081f`) 
 
 1. Tam olarak bir talep türü seçilmiş olmalı.
 2. **Pazartesi–Cuma kuralı:** Hiçbir talep hem Pazartesi'yi hem Cuma'yı içeremez. Formda Pazartesi seçilince Cuma, Cuma seçilince Pazartesi seçeneklerden kalkar.
-3. **Cuma kuralı:** Mazeretli kapatmalarda Cuma günü yalnızca `5-6` kapatılabilir. İstisnalar: `cocukOkul` türünde Cuma için `5-6` veya `7-8` seçilebilir; `agirHasta` Düzen B'de Cuma `5-8` (tüm öğleden sonra) kapanır.
+3. **Cuma kuralı:** Mazeretli kapatmalarda Cuma günü yalnızca `5-6` kapatılabilir. İstisnalar: `cocukOkul` türünde Cuma için `5-6` veya `7-8` seçilebilir; `bebekBakimi` Cuma için `5-6` veya `5-8`; `agirHasta` Düzen B'de Cuma `5-8` (tüm öğleden sonra) kapanır.
 4. `cocukOkul`: tam 4 farklı gün, her gün tek blok (`5-6` veya `7-8`).
 5. `bebekBakimi`: tam 3 farklı gün.
 6. `agirHasta`: yalnızca Düzen A veya Düzen B.

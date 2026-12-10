@@ -67,8 +67,9 @@ const GUN_SIRA = (g) => GUNLER.indexOf(g);
 const kapatmaSirala = (k) => k.slice().sort((a, b) => GUN_SIRA(a.gun) - GUN_SIRA(b.gun));
 const kopyala = (k) => k.map((x) => ({ gun: x.gun, blok: x.blok }));
 
-// Bebek bakimi: secilen gunun ogleden sonrasi; Cuma ise yalnizca 5-6.
-export const bebekBlok = (gun) => (gun === "Cu" ? "5-6" : OGLEDEN_SONRA);
+// Bebek bakimi: secilen gunun ogleden sonrasi; Cuma'da ogretmen 5-6 (varsayilan) veya 5-8 secer.
+export const bebekBloklari = (gun) => (gun === "Cu" ? ["5-6", OGLEDEN_SONRA] : [OGLEDEN_SONRA]);
+export const bebekBlok = (gun, secim) => (gun === "Cu" ? (secim === OGLEDEN_SONRA ? OGLEDEN_SONRA : "5-6") : OGLEDEN_SONRA);
 
 // Tur sabit kapatma uretiyorsa (agirHasta, cumaNamazi) onu dondurur.
 export function sabitKapatmalar(tur, duzen) {
@@ -92,7 +93,7 @@ export function talepNormalize(form = {}) {
   } else if (tur === "cocukOkul") {
     t.kapatmalar = kapatmaSirala(gunler.map((g) => ({ gun: g, blok: form.bloklar?.[g] ?? null })));
   } else if (tur === "bebekBakimi") {
-    t.kapatmalar = kapatmaSirala(gunler.map((g) => ({ gun: g, blok: bebekBlok(g) })));
+    t.kapatmalar = kapatmaSirala(gunler.map((g) => ({ gun: g, blok: bebekBlok(g, form.bloklar?.[g]) })));
   } else if (tur === "agirHasta") {
     t.duzen = AGIR_HASTA_DUZEN[form.duzen] ? form.duzen : null;
     t.kapatmalar = sabitKapatmalar(tur, t.duzen);
@@ -110,7 +111,7 @@ export function talepFormu(talep) {
     tur: talep.tur || null,
     gun: talep.gun || null,
     gunler: talep.tur === "cocukOkul" || talep.tur === "bebekBakimi" ? k.map((x) => x.gun) : [],
-    bloklar: talep.tur === "cocukOkul" ? Object.fromEntries(k.map((x) => [x.gun, x.blok])) : {},
+    bloklar: talep.tur === "cocukOkul" || talep.tur === "bebekBakimi" ? Object.fromEntries(k.map((x) => [x.gun, x.blok])) : {},
     duzen: talep.duzen || null,
     aciklama: talep.aciklama || "",
   };
@@ -174,9 +175,10 @@ export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDen
   if (tumGunler.has("Pa") && tumGunler.has("Cu")) h.push("Bir talep hem Pazartesi'yi hem Cuma'yı içeremez.");
 
   // Cuma kurali: kapatmalarda Cuma yalnizca 5-6 (istisnalar: cocukOkul 5-6 veya
-  // 7-8; agirHasta Duzen B 5-8, duzen eslesmesi asagida denetlenir)
+  // 7-8; agirHasta Duzen B 5-8, duzen eslesmesi asagida denetlenir; bebekBakimi
+  // 5-6 veya 5-8, asagida denetlenir)
   k.filter((x) => x?.gun === "Cu").forEach((x) => {
-    if (tur === "agirHasta") return;
+    if (tur === "agirHasta" || tur === "bebekBakimi") return;
     if (tur === "cocukOkul") { if (!BLOKLAR.includes(x.blok)) h.push("Cuma için 5-6 veya 7-8 seçilmeli."); }
     else if (x.blok !== "5-6") h.push("Cuma günü yalnızca 5-6 kapatılabilir.");
   });
@@ -190,7 +192,7 @@ export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDen
     k.forEach((x) => { if (x && GUNLER.includes(x.gun) && x.blok != null && !BLOKLAR.includes(x.blok)) h.push(`${GUN_ADLARI[x.gun]}: 5-6 veya 7-8 seçilmeli.`); });
   } else if (tur === "bebekBakimi") {
     if (k.length !== 3 || new Set(kGunler).size !== 3) h.push("Bebek bakımı için tam 3 farklı gün seçmelisiniz.");
-    k.forEach((x) => { if (x && GUNLER.includes(x.gun) && x.blok !== bebekBlok(x.gun)) h.push(`${GUN_ADLARI[x.gun]}: ${bebekBlok(x.gun)} kapanmalı.`); });
+    k.forEach((x) => { if (x && GUNLER.includes(x.gun) && !bebekBloklari(x.gun).includes(x.blok)) h.push(`${GUN_ADLARI[x.gun]}: ${bebekBloklari(x.gun).join(" veya ")} kapanmalı.`); });
   } else if (tur === "agirHasta") {
     if (!AGIR_HASTA_DUZEN[talep.duzen]) h.push("Ağır hasta bakımı için Düzen A veya Düzen B seçmelisiniz.");
     else if (JSON.stringify(kapatmaSirala(k)) !== JSON.stringify(AGIR_HASTA_DUZEN[talep.duzen])) h.push("Kapatmalar seçilen düzenle uyuşmuyor.");
