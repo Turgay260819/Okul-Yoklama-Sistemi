@@ -62,6 +62,31 @@
       .ist-ozet { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
       .ist-ozet span { background: #f6f8fb; border-radius: 8px; padding: 6px 10px; }
       .ist-tablo { overflow-x: auto; }
+      .kart.ist { overflow: hidden; }
+      .ist-pay { margin-top: 12px; padding: 12px; border-radius: 12px; background: #fff5f5; border: 2px solid #f3b4ae; text-align: center; }
+      .ist-pay .etiket { font-size: 15px; font-weight: 700; color: #b3261e; }
+      .ist-pay .yuzde { font-size: 46px; line-height: 1.1; font-weight: 800; color: #c62828; }
+      .grup-k { margin-top: 10px; padding: 12px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5; }
+      .grup-k.oncelikli { background: #e6f4ea; border: 1px solid #a8dab5; color: #1e5e2e; }
+      .grup-k.onceliksiz { background: #fff8e1; border: 1px solid #f6d77a; color: #6b4600; }
+      .grup-k.yasak { background: #fde2e0; border: 1px solid #f3b4ae; color: #8c1d18; }
+      .ist-kartlar { display: none; margin-top: 8px; }
+      .ist-kartlar .pk { border: 1px solid #e3e7ee; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px; }
+      .ist-kartlar .pk .ust { font-weight: 700; margin-bottom: 4px; word-break: break-word; }
+      .ist-kartlar .pk .gn { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 4px 0; text-align: center; }
+      .ist-kartlar .pk .gn div { border-radius: 6px; background: #f6f8fb; padding: 3px 0; }
+      .ist-kartlar .pk .gn div.bg { background: #d7f0dd; color: #1e7e34; font-weight: 700; }
+      .okudum { width: 100%; margin-top: 14px; padding: 14px; font-size: 16px; }
+      @media (max-width: 599px) {
+        .ist-tablo { display: none; }
+        .ist-kartlar { display: block; }
+        .ist-gunler { gap: 4px; }
+        .ist-gun { padding: 6px 2px; min-width: 0; }
+        .ist-gun .ad { font-size: 11px; }
+        .ist-gun .deger { font-size: 17px; }
+        .ist-ozet span { flex: 1 1 100%; }
+        .ist-pay .yuzde { font-size: 40px; }
+      }
       td.bg { background: #d7f0dd; color: #1e7e34; font-weight: 700; }
       td.k { background: #fde2e0; color: #b3261e; font-weight: 700; }
       td.b { background: #d7f0dd; color: #1e7e34; font-weight: 700; }
@@ -90,7 +115,7 @@
       import {
         GUNLER, GUN_ADLARI, TURLER, TUR_KODLARI, AGIR_HASTA_ACIKLAMA, GUN_SAYISI,
         talepNormalize, talepFormu, talepDogrula, talepSuresiAcik, secilebilirGunler, secilebilirBloklar,
-        bebekBlok, kapaliMetin, saatKapali, talepOzet, bosGunOzeti,
+        bebekBlok, kapaliMetin, saatKapali, talepOzet, bosGunOzeti, pztCumaGrubu, PZT_CUMA_UYARI, PZT_CUMA_GRUP_AD,
       } from "./js/ders-talep-kurallar.js";
 
       const firebaseConfig = {
@@ -113,6 +138,8 @@
         form: talepFormu(null),
         istatistik: null,      // bos_gun_istatistik/{ogretmenId} (yalnizca kendisi)
         istAcik: false,
+        onay: null,            // bos_gun_onay/{ogretmenId}: istatistigi gordugu an
+        onayYaziliyor: false,
         kaydediliyor: false,
         mesaj: "",
       };
@@ -155,6 +182,10 @@
             const ist = await getDoc(doc(db, "bos_gun_istatistik", S.ogretmen.id));
             S.istatistik = ist.exists() ? ist.data() : null;
           } catch (e) { console.warn(e); }
+          try {
+            const on = await getDoc(doc(db, "bos_gun_onay", S.ogretmen.id));
+            S.onay = on.exists() ? on.data() : null;
+          } catch (e) { console.warn(e); }
           // Ayarlar canli: admin sureyi acip kapatinca veya yayimlayinca sayfa guncellenir
           onSnapshot(doc(db, "talepAyarlari", "aktif"), async (s) => {
             S.ayar = s.exists() ? s.data() : null;
@@ -174,6 +205,27 @@
 
       const haricMi = () => (S.ayar?.haricler || []).includes(S.ogretmen?.id);
       const acik = () => talepSuresiAcik(S.ayar) && !haricMi();
+      const istVar = () => !!S.istatistik?.gecmis?.length;
+      // Pzt+Cuma payi: kayitli alan (Firestore kurali bunu kullanir), yoksa gecmisten hesap
+      const pztCumaPay = () => {
+        if (!istVar()) return null;
+        const p = S.istatistik.pzt_cuma_pay;
+        return Number.isFinite(p) ? p : bosGunOzeti(S.istatistik.gecmis).pztCumaPay;
+      };
+      const grup = () => pztCumaGrubu(pztCumaPay());
+      // Istatistigi olan ogretmen once karti gorur, "Okudum" der; sonra talep sayfasi gelir
+      const onayBekliyor = () => istVar() && !S.onay;
+      window.okudum = async () => {
+        if (S.onayYaziliyor) return;
+        S.onayYaziliyor = true; ciz();
+        try {
+          await setDoc(doc(db, "bos_gun_onay", S.ogretmen.id), { zaman: serverTimestamp() });
+          S.onay = { zaman: new Date() };
+          S.istAcik = false;
+          window.scrollTo(0, 0);
+        } catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
+        S.onayYaziliyor = false; ciz();
+      };
 
       // ── Çizim ──
       function ciz() {
@@ -184,6 +236,11 @@
         }
         const tur = S.form.tur;
         document.body.style.background = acik() && tur ? TURLER[tur].renk : (S.talep?.tur ? TURLER[S.talep.tur].renk : "");
+        if (onayBekliyor()) {
+          document.body.style.background = "";
+          goster(istatistikKarti(true));
+          return;
+        }
         let h = "";
         h += sonucKarti();
         h += `<div class="kart"><div class="kart-baslik">${esc(S.ayar?.donem || "Ders programı talebi")}</div>
@@ -191,7 +248,8 @@
           ${S.talep ? `<div class="bilgi">Kayıtlı talebiniz: <b>${esc(TURLER[S.talep.tur]?.ad)}</b> — ${esc(talepOzet(S.talep))}${S.talep.durum === "kuraKaybetti" ? " <b>(kura sonucu mazeretsize çevrildi)</b>" : ""}<br><span class="soluk">Son güncelleme: ${zamanMetni(S.talep.guncellenme)}. Yeniden kaydederseniz yalnızca son talebiniz geçerli olur.</span></div>`
                     : `<div class="soluk" style="margin-top:6px;">Henüz talep girmediniz. Talep girmezseniz size boş gün verilmez.</div>`}
         </div>`;
-        h += istatistikKarti();
+        h += istatistikKarti(false);
+        if (!istVar()) h += `<div class="grup-k oncelikli" style="margin:0 0 14px;">${esc(PZT_CUMA_UYARI.oncelikli)}</div>`;
         if (!acik()) {
           h += `<div class="kapali">Talep süresi kapalı</div>`;
         } else {
@@ -226,22 +284,25 @@
         const ok = el.querySelector(".ok");
         if (ok) ok.textContent = el.open ? "Gizle ▲" : "Göster ▼";
       };
-      function istatistikKarti() {
+      function istatistikKarti(ilk) {
+        if (!istVar()) return "";
         const d = S.istatistik;
-        if (!d?.gecmis?.length) return "";
         const z = bosGunOzeti(d.gecmis);
+        const pay = pztCumaPay();
+        const gr = grup();
         const enCok = Math.max(...GUNLER.map((g) => z.gunHafta[g]));
         const enGun = enCok > 0 ? GUNLER.filter((g) => z.gunHafta[g] === enCok) : [];
         const sayi = (x) => String(x).replace(".", ",");
         const gecmis = d.gecmis.slice().sort((a, b) => String(a.tarih).localeCompare(String(b.tarih)));
-        return `<details class="kart ist" ${S.istAcik ? "open" : ""} ontoggle="istAc(this)">
-          <summary><div class="kart-baslik" style="margin-bottom:4px;">📈 Geçmiş programlarda boş günleriniz <span class="ok">${S.istAcik ? "Gizle ▲" : "Göster ▼"}</span></div>
-            <div class="soluk">${esc(d.kapsam || "")} · ${z.programSayisi} programda yer aldınız${enGun.length ? ` · boş gününüz en çok <b>${enGun.map((g) => GUN_ADLARI[g]).join(", ")}</b> günüydü` : " · hiç boş gününüz olmadı"}</div></summary>
+        const acikMi = ilk || S.istAcik;
+        const ic = `
+          <div class="ist-pay"><div class="etiket">Pazartesi + Cuma payınız</div><div class="yuzde">${pay == null ? "—" : "%" + sayi(pay)}</div>
+            <div class="soluk">Geçmiş programlardaki boş günlerinizin Pazartesi veya Cuma'ya denk gelen bölümü</div></div>
+          <div class="grup-k ${gr}"><b>${esc(PZT_CUMA_GRUP_AD[gr])}:</b> ${esc(PZT_CUMA_UYARI[gr])}</div>
           <div class="ist-gunler">${GUNLER.map((g) => `<div class="ist-gun${enGun.includes(g) ? " en" : ""}"><div class="ad">${GUN_ADLARI[g]}</div><div class="deger">${sayi(z.gunHafta[g])}</div></div>`).join("")}</div>
           <div class="soluk" style="margin-top:4px;">Kutulardaki sayı: o gün boş gününüz olarak geçen hafta sayısı (programların yürürlükte kaldığı süreye göre).</div>
           <div class="ist-ozet">
             <span>Toplam boş gün: <b>${sayi(z.toplamHafta)} hafta</b></span>
-            <span>Pazartesi + Cuma payı: <b>${z.pztCumaPay == null ? "—" : "%" + z.pztCumaPay}</b></span>
             <span>Boş günsüz program: <b>${z.bosgunsuzProgram} / ${z.programSayisi}</b></span>
             <span>Haftalık ortalama pencere: <b>${sayi(z.haftalikPencere)} saat</b></span>
           </div>
@@ -250,7 +311,22 @@
               ${GUNLER.map((g) => Number(p.gunler?.[g]) === 0 ? `<td class="bg">0</td>` : `<td>${esc(p.gunler?.[g] ?? "")}</td>`).join("")}
               <td>${esc(p.bos_gunler || "")}</td><td>${esc(p.pencere)}</td></tr>`).join("")}
           </table></div>
-          <div class="soluk" style="margin-top:6px;">Gün sütunları o gün kaç ders saatiniz olduğunu gösterir; <b>0</b> = boş gün. Pencere: gün içindeki boş ders saatleri.</div>
+          <div class="ist-kartlar">${gecmis.map((p) => `<div class="pk"><div class="ust">${esc(p.program)}</div>
+            <div class="soluk">${sayi(p.hafta)} hafta · haftalık ${esc(p.haftalik_ders)} ders · pencere ${esc(p.pencere)}</div>
+            <div class="gn">${GUNLER.map((g) => `<div class="${Number(p.gunler?.[g]) === 0 ? "bg" : ""}"><span class="soluk">${GUN_ADLARI[g].slice(0, 3)}</span><br>${esc(p.gunler?.[g] ?? "")}</div>`).join("")}</div>
+            ${p.bos_gunler ? `<div>Boş gün: <b>${esc(p.bos_gunler)}</b></div>` : ""}</div>`).join("")}</div>
+          <div class="soluk" style="margin-top:6px;">Gün sütunları o gün kaç ders saatiniz olduğunu gösterir; <b>0</b> = boş gün. Pencere: gün içindeki boş ders saatleri.</div>`;
+        const baslik = `📈 Geçmiş programlarda boş günleriniz`;
+        const alt = `${esc(d.kapsam || "")} · ${z.programSayisi} programda yer aldınız${enGun.length ? ` · boş gününüz en çok <b>${enGun.map((g) => GUN_ADLARI[g]).join(", ")}</b> günüydü` : " · hiç boş gününüz olmadı"}`;
+        if (ilk) {
+          return `<div class="kart ist"><div class="kart-baslik" style="margin-bottom:4px;">${baslik}</div>
+            <div class="soluk">${esc(S.ogretmen.ad)} · ${alt}</div>${ic}
+            <button class="btn btn-yesil okudum" ${S.onayYaziliyor ? "disabled" : ""} onclick="okudum()">✓ Okudum, talep sayfasına geç</button></div>`;
+        }
+        return `<details class="kart ist" ${acikMi ? "open" : ""} ontoggle="istAc(this)">
+          <summary><div class="kart-baslik" style="margin-bottom:4px;">${baslik} <span class="ok">${acikMi ? "Gizle ▲" : "Göster ▼"}</span></div>
+            <div class="soluk">Pazartesi + Cuma payınız: <b style="color:#c62828;font-size:16px">${pay == null ? "—" : "%" + sayi(pay)}</b> · ${esc(PZT_CUMA_GRUP_AD[gr])}</div>
+            <div class="soluk">${alt}</div></summary>${ic}
         </details>`;
       }
 
@@ -280,10 +356,12 @@
             return `<div class="uyari">⚠️ Size boş gün verilmeyecektir.</div>`;
           case "mazeretliGun":
             return `<div class="alan"><label class="baslik">Mazeretli gün</label>
-                <select onchange="gunSec(this.value)"><option value="">Gün seçin…</option>${GUNLER.map((g) => `<option value="${g}"${f.gun === g ? " selected" : ""}>${GUN_ADLARI[g]}</option>`).join("")}</select></div>
+                <select onchange="gunSec(this.value)"><option value="">Gün seçin…</option>${secilebilirGunler("mazeretliGun", [], grup()).map((g) => `<option value="${g}"${f.gun === g ? " selected" : ""}>${GUN_ADLARI[g]}</option>`).join("")}</select></div>
               <div class="alan"><label class="baslik">Mazeret açıklaması (zorunlu)</label>
                 <textarea maxlength="1000" placeholder="Mazeretinizi yazın" oninput="aciklamaYaz(this.value)">${esc(f.aciklama)}</textarea></div>
-              <div class="bilgi">Seçtiğiniz günün tamamı kapanır (boş gününüz olur).</div>`;
+              <div class="bilgi">Seçtiğiniz günün tamamı kapanır (boş gününüz olur).</div>
+              ${grup() === "yasak" ? `<div class="grup-k yasak">${esc(PZT_CUMA_UYARI.yasak)}</div>`
+                : grup() === "onceliksiz" ? `<div class="grup-k onceliksiz">${esc(PZT_CUMA_UYARI.onceliksiz)}</div>` : ""}`;
           case "cocukOkul":
           case "bebekBakimi": {
             const n = GUN_SAYISI[f.tur];
@@ -319,7 +397,7 @@
         const hl = document.getElementById("hatalar");
         if (!hl) return;
         const t = talepNormalize(S.form);
-        const d = talepDogrula(t, { ayar: S.ayar });
+        const d = talepDogrula(t, { ayar: S.ayar, grup: grup() });
         const goster = S.form.tur && d.hatalar.length;
         hl.innerHTML = goster ? d.hatalar.map((x) => `<li>${esc(x)}</li>`).join("") : "";
         document.getElementById("onizleme").innerHTML = S.form.tur && t.kapatmalar.length
@@ -346,7 +424,7 @@
 
       window.kaydet = async () => {
         const t = talepNormalize(S.form);
-        const d = talepDogrula(t, { ayar: S.ayar });
+        const d = talepDogrula(t, { ayar: S.ayar, grup: grup() });
         if (!d.gecerli) { bildir(d.hatalar[0], true); return; }
         S.kaydediliyor = true; durumCiz();
         try {

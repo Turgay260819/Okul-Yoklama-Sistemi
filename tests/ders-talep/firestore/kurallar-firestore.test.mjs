@@ -35,7 +35,7 @@ async function hazirla(ayar = ayarAcik()) {
     await setDoc(doc(db, "dagitim/Test/sonuclar/t1"), { bosGun: "Sa" });
     await setDoc(doc(db, "dagitim/Test/sonuclar/t2"), { bosGun: "Ca" });
     await setDoc(doc(db, "bos_gun_istatistik/t1"), { rapor_adi: "Bir", gecmis: [] });
-    await setDoc(doc(db, "bos_gun_istatistik/t2"), { rapor_adi: "İki", gecmis: [] });
+    await setDoc(doc(db, "bos_gun_istatistik/t2"), { rapor_adi: "İki", gecmis: [], pzt_cuma_pay: 80 });
   });
 }
 const ogretmen = (uid = "u1") => env.authenticatedContext(uid).firestore();
@@ -107,4 +107,22 @@ test("Boş gün istatistiği: öğretmen yalnızca kendininkini okur, yazamaz; y
   await assertFails(setDoc(doc(ogretmen("u1"), "bos_gun_istatistik/t1"), { rapor_adi: "Bir", gecmis: [] }));
   await assertSucceeds(getDoc(doc(admin(), "bos_gun_istatistik/t2")));
   await assertSucceeds(setDoc(doc(admin(), "bos_gun_istatistik/t2"), { rapor_adi: "İki", gecmis: [] }));
+});
+
+test("Pzt+Cuma payı %70 ve üstü öğretmen Pazartesi/Cuma mazeretli kaydedemez", async () => {
+  const yasak = ogretmen("u2"); // t2: pzt_cuma_pay 80
+  await assertFails(setDoc(doc(yasak, "talepler/t2"), talep({ tur: "mazeretliGun", gun: "Pa", aciklama: "x" })));
+  await assertFails(setDoc(doc(yasak, "talepler/t2"), talep({ tur: "mazeretliGun", gun: "Cu", aciklama: "x" })));
+  await assertSucceeds(setDoc(doc(yasak, "talepler/t2"), talep({ tur: "mazeretliGun", gun: "Sa", aciklama: "x" })));
+  // t1: pay alani yok -> engel yok
+  await assertSucceeds(setDoc(doc(ogretmen("u1"), "talepler/t1"), talep({ tur: "mazeretliGun", gun: "Pa", aciklama: "x" })));
+});
+
+test("İstatistik onayı: öğretmen yalnızca kendi onayını yazar", async () => {
+  await assertSucceeds(setDoc(doc(ogretmen("u1"), "bos_gun_onay/t1"), { zaman: serverTimestamp() }));
+  await assertSucceeds(getDoc(doc(ogretmen("u1"), "bos_gun_onay/t1")));
+  await assertFails(setDoc(doc(ogretmen("u1"), "bos_gun_onay/t2"), { zaman: serverTimestamp() }));
+  await assertFails(setDoc(doc(ogretmen("u1"), "bos_gun_onay/t1"), { zaman: serverTimestamp(), fazla: 1 }));
+  await assertFails(getDoc(doc(ogretmen("u2"), "bos_gun_onay/t1")));
+  await assertSucceeds(getDoc(doc(admin(), "bos_gun_onay/t1")));
 });

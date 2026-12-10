@@ -66,10 +66,12 @@ Bu belge, Okul Yönetim Portalı'ndaki (Firebase: `okul-yoklama-sistemi-8081f`) 
 1. **Ayarlar:** Talep başlangıç ve bitiş tarihi, günlük sınır (varsayılan 12), dönem adı.
 2. **Talep listesi:** Bütün öğretmenler, talep türü (renkli etiketle), seçilen günler ve bloklar, mazeret açıklaması. Talep girmeyen öğretmenler ayrıca listelenir.
 3. **Uyarı paneli:**
-   - Mazeretli gün talebi 12'yi aşan günler kırmızı uyarıyla gösterilir: *"Pazartesi: 15 mazeretli talep, sınır 12. Kura gerekli."*
-   - Mazeretli gün talepleri branş sınırını aşarsa uyarı verilir: *"Pazartesi: 4 Türkçe öğretmeni, branş sınırı 2."*
-4. **Kura:** Sistem kura çekmez. Admin kurayı kendi imkanlarıyla çeker, sonra kaybeden öğretmenleri listeden seçip **"Mazeretsize çevir"** butonuyla `bosGunIstiyorum` türüne çevirir. Bu öğretmenlerin `durum` alanı `kuraKaybetti` olur.
-5. **Dağıtımı başlat:** Ancak bütün uyarılar giderildiyse çalışır (gün sınırı ve branş uyarıları).
+   - Salı–Perşembe mazeretli gün talebi 12'yi aşarsa kırmızı uyarı: *"Salı: 15 mazeretli talep, sınır 12. Kura gerekli."*
+   - Salı–Perşembe mazeretli gün talepleri branş sınırını aşarsa uyarı: *"Salı: 4 Türkçe öğretmeni, branş sınırı 2."*
+   - Pazartesi/Cuma aşımları dağıtımı engellemez; mavi bilgi kutusunda öğretmenler Pazartesi+Cuma payına göre sıralı gösterilir (bkz. §6a).
+   - Pazartesi+Cuma payı %70 ve üstü öğretmenin Pazartesi/Cuma mazeretli talebi (eski kayıt) engel uyarısıdır; admin mazeretsize çevirir.
+4. **Kura (yalnız Salı–Perşembe):** Sistem kura çekmez. Admin kurayı kendi imkanlarıyla çeker, sonra kaybeden öğretmenleri listeden seçip **"Mazeretsize çevir"** butonuyla `bosGunIstiyorum` türüne çevirir. Bu öğretmenlerin `durum` alanı `kuraKaybetti` olur.
+5. **Dağıtımı başlat:** Ancak engel uyarıları giderildiyse çalışır (Salı–Perşembe gün/branş aşımı ve yasak Pzt/Cuma talepleri).
 6. **Sonuç tablosu:** Öğretmen × gün tablosu. Her günün toplam boş sayısı ve branş dağılımı görünür. Admin herhangi bir atamayı elle değiştirebilir; değişiklik de aynı sınırlarla doğrulanır.
 7. **Yayımla:** Sonuçlar öğretmenlere görünür hale gelir.
 8. **Dışa aktar:** aSc'ye girilecek liste (öğretmen, boş gün, kapalı saatler) CSV olarak indirilir.
@@ -79,12 +81,26 @@ Bu belge, Okul Yönetim Portalı'ndaki (Firebase: `okul-yoklama-sistemi-8081f`) 
 Talep süresi kapandıktan sonra admin başlatır. Sıra:
 
 1. **Talep girmeyenler:** Talebi olmayan öğretmenler `bosGunIstemiyorum` sayılır.
-2. **Mazeretli günler:** Her `mazeretliGun` talebi seçilen güne yerleşir. Bu noktada gün sınırı aşılmış olamaz, çünkü admin kurayla çözmüştür.
+2. **Mazeretli günler:** Salı–Perşembe `mazeretliGun` talepleri seçilen güne yerleşir (gün sınırı kurayla çözülmüştür). Pazartesi/Cuma talepleri §6a'daki sırayla yerleşir; sığmayan `pztCumaTasti` işaretiyle 4. adıma (mazeretsiz) geçer.
 3. **Cuma namazı boş günleri:** Her `cumaNamazi` öğretmenine Salı, Çarşamba veya Perşembe'den, o anda kendi branşından en az kişinin boş olduğu gün verilir. Eşitlikte okul genelinde en az kişinin boş olduğu gün seçilir. Gün sınırı ve branş sınırı aşılmaz. Atamalar tek tek yapılır ve her atamadan sonra sayılar güncellenir.
-4. **Mazeretsiz boş günler:** `bosGunIstiyorum` öğretmenleri rastgele sırayla tek tek yerleştirilir. Her öğretmen için uygun günler şunlardır: gün sınırı dolmamış ve branş sınırı dolmamış günler. Bunlar arasından okul genelinde en az kişinin boş olduğu gün seçilir; eşitlikte rastgele. Pazartesi ve Cuma'da mazeretli taleplerden sonra yer kalırsa bu adımda dolar.
+4. **Mazeretsiz boş günler:** `bosGunIstiyorum` öğretmenleri (ve Pazartesi/Cuma'ya sığmayan mazeretliler) rastgele sırayla tek tek yerleştirilir. Her öğretmen için uygun günler şunlardır: gün sınırı dolmamış ve branş sınırı dolmamış günler. Bunlar arasından okul genelinde en az kişinin boş olduğu gün seçilir; eşitlikte rastgele. Pazartesi ve Cuma'da mazeretli taleplerden sonra yer kalırsa bu adımda dolar.
 5. **Yerleşemeyen öğretmen:** Hiçbir güne sığmayan öğretmen varsa dağıtım durmaz. Öğretmen `yerlesemedi` olarak işaretlenir ve admin'e gösterilir; admin elle karar verir.
 6. **Kapatmalar:** `cocukOkul`, `bebekBakimi`, `agirHasta` ve `cumaNamazi` kapatmaları doğrudan sonuca yazılır (gün sınırını etkilemez).
 7. Rastgelelik için kullanılan tohum (seed) dağıtım belgesine kaydedilir; aynı tohumla aynı sonuç tekrar üretilebilmelidir.
+
+## 6a. Pazartesi + Cuma payı (geçmiş programlar)
+
+`bos_gun_istatistik/{ogretmenId}.pzt_cuma_pay`: geçmiş programlarda boş günlerin Pazartesi veya Cuma'ya düşen yüzdesi (haftaya göre ağırlıklı).
+
+| Grup | Pay | Pazartesi/Cuma mazeretli | Sistemin Pzt/Cuma vermesi |
+|---|---|---|---|
+| Öncelikli | < %45 (istatistiği olmayan da) | Seçebilir, önce yerleşir | Evet |
+| Önceliksiz | %45 – %69 | Seçebilir, öncelikliler yerleştikten sonra | Evet |
+| Yasak | ≥ %70 | Seçemez (form + Firestore kuralı) | Hayır |
+
+- Pazartesi/Cuma mazeretli talepleri: önce öncelikli grup, sonra önceliksiz; grup içinde pay düşük olan önce, eşitlikte tohumlu rastgele. Gün ya da branş sınırına sığmayan otomatik mazeretsize geçer, başka güne yerleşir; admin sonuç tablosunda "Pzt/Cuma'ya sığmadı" notunu görür.
+- Öğretmen Program talebi sayfasını açınca önce istatistik kartını görür (büyük kırmızı Pazartesi+Cuma payı, gruba göre uyarı) ve "Okudum" der; onay `bos_gun_onay/{ogretmenId}` belgesine bir kez yazılır. Sonra talep formu açılır.
+- Sınırlar `PZT_CUMA` (ders-talep-kurallar.js) ve `pztCumaYasak()` (firestore.rules) içinde aynı tutulur.
 
 ## 7. Firestore yapısı (öneri, mevcut yapıya uyarla)
 
@@ -126,7 +142,7 @@ Her biri için otomatik veya elle test yaz ve sonucunu bana raporla:
 4. `cocukOkul` talebinde 3 veya 5 gün seçilirse kayıt reddedilir.
 5. `mazeretliGun` açıklamasız kaydedilemez.
 6. Talep süresi dışında kayıt reddedilir (Firestore kuralları dahil).
-7. 13 öğretmen Pazartesi'yi mazeretli seçerse admin panelinde kura uyarısı çıkar ve dağıtım başlatılamaz.
+7. 13 öğretmen Salı'yı mazeretli seçerse admin panelinde kura uyarısı çıkar ve dağıtım başlatılamaz. (Pazartesi/Cuma'da aşım kura istemez: §6a.)
 8. Admin kaybedeni mazeretsize çevirince uyarı kalkar.
 9. Dağıtım sonunda hiçbir gün 12'yi, hiçbir branş kendi sınırını aşmaz.
 10. Cuma namazı öğretmenlerinin boş günü yalnızca Salı, Çarşamba veya Perşembe olur.

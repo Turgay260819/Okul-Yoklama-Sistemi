@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {
   GUNLER, talepNormalize, talepDogrula, secilebilirGunler, uyarilariHesapla, dagit,
   sonucDogrula, atamaDogrula, bransLimiti, CUMA_NAMAZI_GUNLERI, ascCsv, talepFormu,
-  bosGunOzeti, isimEslestir, adBenzerligi,
+  bosGunOzeti, isimEslestir, adBenzerligi, pztCumaGrubu, engelUyarilari,
 } from "../../public/js/ders-talep-kurallar.js";
 
 const AYAR_ACIK = { baslangic: new Date("2026-01-01"), bitis: new Date("2030-01-01"), gunlukLimit: 12 };
@@ -86,28 +86,37 @@ test("Diğer doğrulamalar: tür yok, ağır hasta düzenleri, cuma namazı", ()
   assert.equal(talepDogrula(talepNormalize({ tur: "mazeretliGun", gun: "Cu", aciklama: "x" })).gecerli, true);
 });
 
-// 13 ogretmen Pazartesi mazeretli (farkli branslar ki brans uyarisi karismasin)
-function kuraSenaryosu() {
+// 13 ogretmen Sali mazeretli (farkli branslar ki brans uyarisi karismasin).
+// Pazartesi/Cuma asimlari kura istemez (oncelik sirasiyla yerlesir), Sali-Persembe ister.
+function kuraSenaryosu(gun = "Sa") {
   const ogretmenler = okul(70, Array.from({ length: 14 }, (_, i) => "Branş " + i));
   const talepler = {};
-  ogretmenler.slice(0, 13).forEach((o) => (talepler[o.id] = talepNormalize({ tur: "mazeretliGun", gun: "Pa", aciklama: "Mazeret" })));
+  ogretmenler.slice(0, 13).forEach((o) => (talepler[o.id] = talepNormalize({ tur: "mazeretliGun", gun, aciklama: "Mazeret" })));
   return { ogretmenler, talepler };
 }
 
-test("7. 13 öğretmen Pazartesi mazeretli seçerse kura uyarısı çıkar", () => {
+test("7. 13 öğretmen Salı mazeretli seçerse kura uyarısı çıkar", () => {
   const { ogretmenler, talepler } = kuraSenaryosu();
   const u = uyarilariHesapla(talepler, ogretmenler, { gunlukLimit: 12 });
   assert.equal(u.length, 1);
-  assert.equal(u[0].mesaj, "Pazartesi: 13 mazeretli talep, sınır 12. Kura gerekli.");
-  // Dağıtım başlatılamaz: admin ekranı uyarı varken düğmeyi kapatır (u.length > 0)
+  assert.equal(u[0].mesaj, "Salı: 13 mazeretli talep, sınır 12. Kura gerekli.");
+  assert.equal(u[0].engel, true); // Dağıtım başlatılamaz: admin ekranı engel uyarı varken düğmeyi kapatır
 });
 
 test("7b. Branş sınırı uyarısı", () => {
   const ogretmenler = okul(10, ["Türkçe"]); // 10 Türkçe -> sınır 2
   const talepler = {};
-  ogretmenler.slice(0, 4).forEach((o) => (talepler[o.id] = talepNormalize({ tur: "mazeretliGun", gun: "Pa", aciklama: "x" })));
+  ogretmenler.slice(0, 4).forEach((o) => (talepler[o.id] = talepNormalize({ tur: "mazeretliGun", gun: "Sa", aciklama: "x" })));
   const u = uyarilariHesapla(talepler, ogretmenler, {});
-  assert.deepEqual(u.map((x) => x.mesaj), ["Pazartesi: 4 Türkçe öğretmeni, branş sınırı 2."]);
+  assert.deepEqual(u.map((x) => [x.mesaj, x.engel]), [["Salı: 4 Türkçe öğretmeni, branş sınırı 2.", true]]);
+});
+
+test("7c. Pazartesi aşımı kura istemez: bilgi uyarısı, engel değil", () => {
+  const { ogretmenler, talepler } = kuraSenaryosu("Pa");
+  const u = uyarilariHesapla(talepler, ogretmenler, { gunlukLimit: 12 });
+  assert.equal(u.length, 1);
+  assert.equal(u[0].engel, false);
+  assert.ok(u[0].mesaj.startsWith("Pazartesi: 13 mazeretli talep, sınır 12. Kura gerekmez"));
 });
 
 test("8. Kaybeden mazeretsize çevrilince uyarı kalkar", () => {
@@ -135,9 +144,11 @@ function rastgeleSenaryo(tohum, n = 60) {
       bloklar: { Pa: "5-6", Sa: "7-8", Ca: "5-6", Pe: "7-8" },
     });
   });
-  // Uyarilari kura gibi coz: asan mazeretlileri mazeretsize cevir
+  // Rastgele Pzt+Cuma payi (bir kismi istatistiksiz)
+  ogretmenler.forEach((o) => { if (r() < 0.8) o.pztCumaPay = Math.floor(r() * 101); });
+  // Engel uyarilari kura gibi coz: asan mazeretlileri mazeretsize cevir
   let u;
-  while ((u = uyarilariHesapla(talepler, ogretmenler, { gunlukLimit: 12 })).length) {
+  while ((u = engelUyarilari(uyarilariHesapla(talepler, ogretmenler, { gunlukLimit: 12 }))).length) {
     const id = u[0].ogretmenler.at(-1);
     talepler[id] = { ...talepNormalize({ tur: "bosGunIstiyorum" }), durum: "kuraKaybetti" };
   }
@@ -288,4 +299,75 @@ test("Rapordaki adlar sistemdeki öğretmenlerle eşleşir", () => {
   const iki = isimEslestir(["Ahmet Çetin", "Ahmet Cetin"], [{ id: "d", ad: "Ahmet Çetin" }]);
   assert.equal([iki["Ahmet Çetin"].id, iki["Ahmet Cetin"].id].filter(Boolean).length, 1);
   assert.ok(adBenzerligi("Ali Veli", "Mehmet Kaya") < 0.75);
+});
+
+// ── Pazartesi + Cuma payına göre öncelik / yasak ──
+const mz = (gun) => talepNormalize({ tur: "mazeretliGun", gun, aciklama: "x" });
+
+test("Pzt+Cuma grupları: <45 öncelikli, 45-69 önceliksiz, >=70 yasak, verisiz öncelikli", () => {
+  assert.equal(pztCumaGrubu(null), "oncelikli");
+  assert.equal(pztCumaGrubu(undefined), "oncelikli");
+  assert.equal(pztCumaGrubu(0), "oncelikli");
+  assert.equal(pztCumaGrubu(44), "oncelikli");
+  assert.equal(pztCumaGrubu(45), "onceliksiz");
+  assert.equal(pztCumaGrubu(69), "onceliksiz");
+  assert.equal(pztCumaGrubu(70), "yasak");
+  assert.equal(pztCumaGrubu(100), "yasak");
+});
+
+test("Yasak grup Pazartesi/Cuma'yı mazeretli seçemez", () => {
+  assert.deepEqual(secilebilirGunler("mazeretliGun", [], "yasak"), ["Sa", "Ca", "Pe"]);
+  assert.deepEqual(secilebilirGunler("mazeretliGun", [], "onceliksiz"), GUNLER);
+  assert.equal(talepDogrula(mz("Pa"), { grup: "yasak" }).gecerli, false);
+  assert.equal(talepDogrula(mz("Cu"), { grup: "yasak" }).gecerli, false);
+  assert.equal(talepDogrula(mz("Sa"), { grup: "yasak" }).gecerli, true);
+  assert.equal(talepDogrula(mz("Pa"), { grup: "onceliksiz" }).gecerli, true);
+  // Eski kayit: yasak gruptan Pa talebi engel uyarisi verir
+  const ogretmenler = okul(10);
+  ogretmenler[0].pztCumaPay = 80;
+  const u = uyarilariHesapla({ t000: mz("Pa") }, ogretmenler, {});
+  assert.deepEqual(u.map((x) => [x.tip, x.engel, x.ogretmenler]), [["yasak", true, ["t000"]]]);
+});
+
+test("Pazartesi: önce öncelikli grup, grup içinde düşük pay; sığmayan başka güne", () => {
+  // 14 farkli brans (brans siniri 1 her biri tek kisi) -> yalnizca gun siniri (3) devrede
+  const ogretmenler = okul(14, Array.from({ length: 14 }, (_, i) => "B" + i));
+  const paylar = [60, 10, 50, 40, null, 65];      // t000..t005 Pazartesi istiyor
+  const talepler = {};
+  paylar.forEach((p, i) => { ogretmenler[i].pztCumaPay = p; talepler[ogretmenler[i].id] = mz("Pa"); });
+  for (let tohum = 1; tohum <= 30; tohum++) {
+    const { atamalar } = dagit(ogretmenler, talepler, { gunlukLimit: 3 }, tohum);
+    const pa = Object.entries(atamalar).filter(([, a]) => a.bosGun === "Pa").map(([id]) => id).sort();
+    // oncelikli: t004 (verisiz=0), t001 (10), t003 (40) -> Pazartesi dolar
+    assert.deepEqual(pa, ["t001", "t003", "t004"], `tohum ${tohum}`);
+    ["t000", "t002", "t005"].forEach((id) => {
+      assert.equal(atamalar[id].pztCumaTasti, true);
+      assert.notEqual(atamalar[id].bosGun, "Pa");
+      assert.equal(atamalar[id].atamaTuru, atamalar[id].bosGun ? "sistem" : "yok");
+    });
+    assert.equal(sonucDogrula(atamalar, ogretmenler, { gunlukLimit: 3 }).gecerli, true);
+  }
+  // Yer varsa onceliksiz de yerlesir
+  const { atamalar } = dagit(ogretmenler, talepler, { gunlukLimit: 12 }, 1);
+  assert.equal(Object.values(atamalar).filter((a) => a.bosGun === "Pa").length, 6);
+});
+
+test("Yasak gruba sistem Pazartesi/Cuma vermez; elle de verilemez", () => {
+  for (let tohum = 1; tohum <= 100; tohum++) {
+    const { ogretmenler, talepler } = rastgeleSenaryo(tohum);
+    const { atamalar } = dagit(ogretmenler, talepler, { gunlukLimit: 12 }, tohum);
+    ogretmenler.filter((o) => o.pztCumaPay >= 70).forEach((o) => assert.ok(!["Pa", "Cu"].includes(atamalar[o.id].bosGun), `tohum ${tohum} ${o.id}`));
+    assert.equal(sonucDogrula(atamalar, ogretmenler, { gunlukLimit: 12 }).gecerli, true);
+  }
+  const ogretmenler = okul(20, ["A", "B", "C", "D"]);
+  ogretmenler[0].pztCumaPay = 90;
+  const talepler = Object.fromEntries(ogretmenler.map((o) => [o.id, talepNormalize({ tur: "bosGunIstiyorum" })]));
+  const { atamalar } = dagit(ogretmenler, talepler, {}, 2);
+  const yasakMi = (g) => atamaDogrula(atamalar, "t000", g, { ogretmenler, talepler }).hatalar.some((h) => h.includes("Pazartesi+Cuma payı"));
+  assert.equal(atamaDogrula(atamalar, "t000", "Cu", { ogretmenler, talepler }).gecerli, false);
+  assert.equal(yasakMi("Cu"), true);
+  assert.equal(yasakMi("Pa"), true);
+  assert.equal(yasakMi("Ca"), false);
+  const elle = { ...atamalar, t000: { ...atamalar.t000, bosGun: "Pa" } };
+  assert.equal(sonucDogrula(elle, ogretmenler, {}).gecerli, false);
 });

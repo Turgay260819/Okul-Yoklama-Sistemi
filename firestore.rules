@@ -438,7 +438,10 @@ service cloud.firestore {
             && kendiOgretmenDocu(ogretmenId)
             && talepSuresiAcik()
             && !(ogretmenId in talepAyar().get('haricler', []))
-            && talepGecerli(request.resource.data));
+            && talepGecerli(request.resource.data)
+            && !(request.resource.data.tur == 'mazeretliGun'
+                 && request.resource.data.gun in ['Pa', 'Cu']
+                 && pztCumaYasak(ogretmenId)));
       allow delete: if isYonetim();
     }
     // Dagitim calisma kopyasi yalnizca yonetimde. Ogretmen yalnizca yayimlandiktan
@@ -460,6 +463,20 @@ service cloud.firestore {
     match /bos_gun_istatistik/{ogretmenId} {
       allow read: if isYonetimOkur() || (isLoggedIn() && kendiOgretmenDocu(ogretmenId));
       allow write: if isYonetim();
+    }
+    // Pazartesi+Cuma payi %70 ve ustu: Pzt/Cuma mazeretli gun secilemez.
+    // Sinir ders-talep-kurallar.js -> PZT_CUMA.yasakSiniri ile ayni olmali.
+    function pztCumaYasak(ogretmenId) {
+      let yol = /databases/$(database)/documents/bos_gun_istatistik/$(ogretmenId);
+      return exists(yol) && get(yol).data.get('pzt_cuma_pay', 0) >= 70;
+    }
+    // Ogretmenin istatistigini gordugu onayi: yalnizca kendisi yazar.
+    match /bos_gun_onay/{ogretmenId} {
+      allow read: if isYonetimOkur() || (isLoggedIn() && kendiOgretmenDocu(ogretmenId));
+      allow create, update: if isYazabilir() && kendiOgretmenDocu(ogretmenId)
+        && request.resource.data.keys().hasOnly(['zaman'])
+        && request.resource.data.zaman == request.time;
+      allow delete: if isYonetim();
     }
     match /anketler/{docId} {
       allow read: if isLoggedIn();

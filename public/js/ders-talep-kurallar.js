@@ -14,6 +14,25 @@ export const OGLEDEN_SONRA = "5-8";           // o gunun 5, 6, 7, 8. saatleri
 export const VARSAYILAN_LIMIT = 12;
 export const CUMA_NAMAZI_GUNLERI = ["Sa", "Ca", "Pe"];
 
+// ── Pazartesi + Cuma payı (geçmiş programlarda boş günlerin Pzt/Cuma'ya düşen yüzdesi) ──
+// < %45 oncelikli (istatistigi olmayan da), %45-%69 onceliksiz, >= %70 yasak.
+// yasakSiniri firestore.rules -> pztCumaYasak() ile ayni olmali.
+export const PZT_CUMA = { oncelikSiniri: 45, yasakSiniri: 70 };
+export const PZT_CUMA_GUNLERI = ["Pa", "Cu"];
+export function pztCumaGrubu(pay) {
+  if (pay == null || pay === "" || !Number.isFinite(Number(pay))) return "oncelikli";
+  const p = Number(pay);
+  return p >= PZT_CUMA.yasakSiniri ? "yasak" : p >= PZT_CUMA.oncelikSiniri ? "onceliksiz" : "oncelikli";
+}
+export const grupAl = (o) => pztCumaGrubu(o?.pztCumaPay);
+export const PZT_CUMA_GRUP_AD = { oncelikli: "Öncelikli", onceliksiz: "Önceliksiz", yasak: "Pzt/Cuma kapalı" };
+export const PZT_CUMA_YASAK_HATA = "Okul içi adaletin sağlanması için Pazartesi ve Cuma mazeretli gün olarak seçilemez.";
+export const PZT_CUMA_UYARI = {
+  oncelikli: "İstatistiklerinize göre Pazartesi ve Cuma günleri için öncelikli gruptasınız. Bu günlerden birini mazeretli gün olarak isterseniz yerleştirmede önce sizin talebiniz değerlendirilecektir.",
+  onceliksiz: "Pazartesi veya Cuma'yı mazeretli gün olarak isteyebilirsiniz; ancak geçmiş programlarda bu günler size sıkça denk geldiği için öncelikli değilsiniz. Öncelikli gruptaki öğretmenler yerleştikten sonra yer kalırsa talebiniz karşılanır; kalmazsa sistem size başka bir boş gün verir. Anlayışınız için teşekkür ederiz.",
+  yasak: "Geçmiş programlarda boş günlerinizin büyük bölümü Pazartesi veya Cuma'ya denk geldi. Okul içi adaletin sağlanması amacıyla bu dönem Pazartesi ve Cuma günlerini mazeretli gün olarak seçemezsiniz; sistem de size bu günleri boş gün olarak vermeyecektir. Anlayışınız için teşekkür ederiz.",
+};
+
 export const TURLER = {
   bosGunIstiyorum:   { ad: "Mazeretsiz – Boş gün istiyorum", renk: "#f0f4f8", etiket: "#5f6368", etiketBg: "#e8eaed" },
   bosGunIstemiyorum: { ad: "Boş gün istemiyorum",            renk: "#f0f4f8", etiket: "#5f6368", etiketBg: "#f1f3f4" },
@@ -98,8 +117,8 @@ export function talepFormu(talep) {
 // Pazartesi secildiyse Cuma, Cuma secildiyse Pazartesi listede hic gorunmez.
 // Istenen gun sayisina ulasildiysa secili olmayan gunler de gizlenir.
 export const GUN_SAYISI = { cocukOkul: 4, bebekBakimi: 3 };
-export function secilebilirGunler(tur, secili = []) {
-  if (tur === "mazeretliGun") return GUNLER.slice();
+export function secilebilirGunler(tur, secili = [], grup = null) {
+  if (tur === "mazeretliGun") return grup === "yasak" ? GUNLER.filter((g) => !PZT_CUMA_GUNLERI.includes(g)) : GUNLER.slice();
   if (!GUN_SAYISI[tur]) return [];
   const s = new Set(secili);
   return GUNLER.filter((g) => {
@@ -123,7 +142,7 @@ export function talepSuresiAcik(ayar, simdi = new Date()) {
 // ── DOĞRULAMA ──
 // talep: kayitli bicim (talepNormalize ciktisi). secenekler.ayar verilirse
 // talep suresi de denetlenir. Donus: { gecerli, hatalar: [metin] }
-export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDenetle = !!ayar } = {}) {
+export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDenetle = !!ayar, grup = null } = {}) {
   const h = [];
   if (!talep || !TUR_KODLARI.includes(talep.tur)) {
     h.push("Bir talep türü seçmelisiniz.");
@@ -162,6 +181,7 @@ export function talepDogrula(talep, { ayar = null, simdi = new Date(), sureyiDen
   if (tur === "mazeretliGun") {
     if (!GUNLER.includes(talep.gun)) h.push("Mazeretli gün için bir gün seçmelisiniz.");
     if (!String(talep.aciklama ?? "").trim()) h.push("Mazeret açıklaması zorunludur.");
+    if (grup === "yasak" && PZT_CUMA_GUNLERI.includes(talep.gun)) h.push(PZT_CUMA_YASAK_HATA);
   } else if (tur === "cocukOkul") {
     if (k.length !== 4 || new Set(kGunler).size !== 4) h.push("Çocuğu okuldan alma için tam 4 farklı gün seçmelisiniz.");
     k.forEach((x) => { if (x && GUNLER.includes(x.gun) && x.blok != null && !BLOKLAR.includes(x.blok)) h.push(`${GUN_ADLARI[x.gun]}: 5-6 veya 7-8 seçilmeli.`); });
@@ -199,29 +219,41 @@ const limitAl = (ayar) => Number(ayar?.gunlukLimit) > 0 ? Number(ayar.gunlukLimi
 
 // ── Uyarılar (kura gerektiren durumlar) ──
 // talepler: { ogretmenId: talep }. Yalnizca dahil ogretmenlerin mazeretli
-// gun talepleri sayilir. Donus: [{ tip: "gun"|"brans", gun, mesaj, ogretmenler }]
+// gun talepleri sayilir. Donus: [{ tip: "gun"|"brans"|"yasak", engel, gun, mesaj, ogretmenler }]
+// engel: true -> dagitim baslatilamaz (admin kura/cevirme ile cozer). Pazartesi ve
+// Cuma asimlari engel degildir: dagitim Pzt+Cuma payina gore oncelikle yerlestirir.
 export function uyarilariHesapla(talepler, ogretmenler, ayar = {}) {
   const dahil = dahilOgretmenler(ogretmenler, ayar.haricler);
   const limit = limitAl(ayar);
   const bb = bransBilgisi(dahil);
   const uyarilar = [];
   GUNLER.forEach((gun) => {
-    const o = dahil.filter((x) => talepler[x.id]?.tur === "mazeretliGun" && talepler[x.id]?.gun === gun);
+    const pc = PZT_CUMA_GUNLERI.includes(gun);
+    const hepsi = dahil.filter((x) => talepler[x.id]?.tur === "mazeretliGun" && talepler[x.id]?.gun === gun);
+    // Pzt+Cuma payi %70 ve ustu olanin Pzt/Cuma mazeretli talebi gecersiz (eski kayit)
+    const yasakli = pc ? hepsi.filter((x) => grupAl(x) === "yasak") : [];
+    if (yasakli.length) {
+      uyarilar.push({ tip: "yasak", engel: true, gun, sayi: yasakli.length, ogretmenler: yasakli.map((x) => x.id),
+        mesaj: `${GUN_ADLARI[gun]}: Pazartesi+Cuma payı %${PZT_CUMA.yasakSiniri} ve üstü ${yasakli.length} öğretmen bu günü mazeretli istemiş. Mazeretsize çevirin.` });
+    }
+    const o = hepsi.filter((x) => !yasakli.includes(x));
+    const ek = pc ? " Kura gerekmez: öncelikli gruptan başlayarak Pazartesi+Cuma payı düşük olan önce yerleşir; sığmayanlara sistem başka bir boş gün verir." : "";
     if (o.length > limit) {
-      uyarilar.push({ tip: "gun", gun, sayi: o.length, limit, ogretmenler: o.map((x) => x.id),
-        mesaj: `${GUN_ADLARI[gun]}: ${o.length} mazeretli talep, sınır ${limit}. Kura gerekli.` });
+      uyarilar.push({ tip: "gun", engel: !pc, gun, sayi: o.length, limit, ogretmenler: o.map((x) => x.id),
+        mesaj: `${GUN_ADLARI[gun]}: ${o.length} mazeretli talep, sınır ${limit}.${pc ? ek : " Kura gerekli."}` });
     }
     const gruplar = {};
     o.forEach((x) => (gruplar[bransKey(x)] ||= []).push(x));
     Object.entries(gruplar).forEach(([b, liste]) => {
       if (liste.length > bb[b].limit) {
-        uyarilar.push({ tip: "brans", gun, brans: b, sayi: liste.length, limit: bb[b].limit, ogretmenler: liste.map((x) => x.id),
-          mesaj: `${GUN_ADLARI[gun]}: ${liste.length} ${bb[b].ad} öğretmeni, branş sınırı ${bb[b].limit}.` });
+        uyarilar.push({ tip: "brans", engel: !pc, gun, brans: b, sayi: liste.length, limit: bb[b].limit, ogretmenler: liste.map((x) => x.id),
+          mesaj: `${GUN_ADLARI[gun]}: ${liste.length} ${bb[b].ad} öğretmeni, branş sınırı ${bb[b].limit}.${ek}` });
       }
     });
   });
   return uyarilar;
 }
+export const engelUyarilari = (u) => u.filter((x) => x.engel);
 
 // ── Tohumlu rastgele (kelebek-dagit.js ile ayni mulberry32) ──
 export function rastgele(tohum) {
@@ -297,12 +329,35 @@ export function dagit(ogretmenler, talepler, ayar = {}, tohum = 1) {
     ata(o, { kapaliSaatler: kapali });
   });
 
-  // 2) Mazeretli gunler (kura sonrasi gun siniri asilmis olamaz)
-  dahil.filter((o) => talepler[o.id]?.tur === "mazeretliGun").forEach((o) => {
+  // Pzt+Cuma payi %70 ve ustu olana Pazartesi/Cuma bos gun verilmez
+  const gunAcik = (o, g) => !(PZT_CUMA_GUNLERI.includes(g) && grupAl(o) === "yasak");
+
+  // 2a) Sali-Persembe mazeretli gunler (kura sonrasi gun siniri asilmis olamaz)
+  const mazeretli = dahil.filter((o) => talepler[o.id]?.tur === "mazeretliGun");
+  mazeretli.filter((o) => !PZT_CUMA_GUNLERI.includes(talepler[o.id].gun)).forEach((o) => {
     const gun = talepler[o.id].gun;
     yerlestir(o, gun);
     Object.assign(atamalar[o.id], { bosGun: gun, atamaTuru: "mazeretli" });
   });
+
+  // 2b) Pazartesi/Cuma mazeretli gunler: once oncelikli grup, sonra onceliksiz;
+  // grup icinde Pzt+Cuma payi dusuk olan once, esitlikte tohumlu rastgele.
+  // Sigmayan (ya da yasak gruptan olan) mazeretsiz adimina gecer.
+  const GRUP_SIRA = { oncelikli: 0, onceliksiz: 1, yasak: 2 };
+  const pay = (o) => (Number.isFinite(Number(o.pztCumaPay)) && o.pztCumaPay !== null && o.pztCumaPay !== "" ? Number(o.pztCumaPay) : 0);
+  const tasan = [];
+  karistir(mazeretli.filter((o) => PZT_CUMA_GUNLERI.includes(talepler[o.id].gun)), rnd)
+    .sort((a, b) => GRUP_SIRA[grupAl(a)] - GRUP_SIRA[grupAl(b)] || pay(a) - pay(b))
+    .forEach((o) => {
+      const gun = talepler[o.id].gun;
+      if (gunAcik(o, gun) && uygun(o, gun)) {
+        yerlestir(o, gun);
+        Object.assign(atamalar[o.id], { bosGun: gun, atamaTuru: "mazeretli" });
+      } else {
+        atamalar[o.id].pztCumaTasti = true;
+        tasan.push(o);
+      }
+    });
 
   // 3) Cuma namazi: Sa/Ca/Pe; once kendi bransindan en az, sonra okul geneli en az
   karistir(dahil.filter((o) => talepler[o.id]?.tur === "cumaNamazi"), rnd).forEach((o) => {
@@ -316,9 +371,10 @@ export function dagit(ogretmenler, talepler, ayar = {}, tohum = 1) {
     Object.assign(atamalar[o.id], { bosGun: gun, atamaTuru: "sistem" });
   });
 
-  // 4) Mazeretsiz bos gunler: rastgele sirayla; okul geneli en az, esitlikte rastgele
-  karistir(dahil.filter((o) => talepler[o.id]?.tur === "bosGunIstiyorum"), rnd).forEach((o) => {
-    let adaylar = GUNLER.filter((g) => uygun(o, g));
+  // 4) Mazeretsiz bos gunler (Pzt/Cuma'ya sigmayan mazeretliler dahil): rastgele
+  // sirayla; okul geneli en az, esitlikte rastgele
+  karistir([...dahil.filter((o) => talepler[o.id]?.tur === "bosGunIstiyorum"), ...tasan], rnd).forEach((o) => {
+    let adaylar = GUNLER.filter((g) => gunAcik(o, g) && uygun(o, g));
     // 5) Yerlesemeyen: dagitim durmaz, admin'e gosterilir
     if (!adaylar.length) { atamalar[o.id].durum = "yerlesemedi"; return; }
     adaylar = enAzlar(adaylar, (g) => gunSay[g]);
@@ -343,6 +399,10 @@ export function sonucDogrula(atamalar, ogretmenler, ayar = {}) {
       if (s.bransGun(b, g) > bb[b].limit) h.push(`${GUN_ADLARI[g]}: ${s.bransGun(b, g)} ${bb[b].ad} öğretmeni boş, branş sınırı ${bb[b].limit}.`);
     });
   });
+  dahil.forEach((o) => {
+    const g = atamalar[o.id]?.bosGun;
+    if (PZT_CUMA_GUNLERI.includes(g) && grupAl(o) === "yasak") h.push(`${o.ad}: Pazartesi+Cuma payı %${PZT_CUMA.yasakSiniri} ve üstü; ${GUN_ADLARI[g]} boş gün verilemez.`);
+  });
   return { gecerli: h.length === 0, hatalar: h, sayac: s, bransBilgisi: bb };
 }
 
@@ -364,6 +424,7 @@ export function atamaDogrula(atamalar, ogretmenId, yeniGun, { ogretmenler, talep
   if (s.gun[yeniGun] >= limit) h.push(`${GUN_ADLARI[yeniGun]} dolu: ${s.gun[yeniGun]} / ${limit}.`);
   if (s.bransGun(b, yeniGun) >= bb[b].limit) h.push(`${GUN_ADLARI[yeniGun]}: ${bb[b].ad} branş sınırı (${bb[b].limit}) dolu.`);
   if (talepler[ogretmenId]?.tur === "cumaNamazi" && !CUMA_NAMAZI_GUNLERI.includes(yeniGun)) h.push("Cuma namazı öğretmenine yalnızca Salı, Çarşamba veya Perşembe verilebilir.");
+  if (PZT_CUMA_GUNLERI.includes(yeniGun) && grupAl(o) === "yasak") h.push(`Pazartesi+Cuma payı %${PZT_CUMA.yasakSiniri} ve üstü olan öğretmene ${GUN_ADLARI[yeniGun]} boş gün verilemez.`);
   return { gecerli: h.length === 0, hatalar: h };
 }
 
@@ -486,7 +547,7 @@ export function ascCsv(atamalar, ogretmenler, ayar = {}) {
     satirlar.push([
       o.ad, o.brans || "", a.talepYok ? "Talep girmedi (boş gün istemiyor)" : TURLER[a.tur]?.ad || "",
       a.bosGun ? GUN_ADLARI[a.bosGun] : "", kapaliMetin(a.kapaliSaatler || []),
-      a.durum === "yerlesemedi" ? "Yerleşemedi" : "",
+      [a.durum === "yerlesemedi" ? "Yerleşemedi" : "", a.pztCumaTasti ? "Pzt/Cuma'ya sığmadı" : ""].filter(Boolean).join("; "),
     ]);
   });
   return "﻿" + satirlar.map((r) => r.map(hucre).join(";")).join("\r\n");

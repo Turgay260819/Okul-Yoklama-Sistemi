@@ -78,7 +78,7 @@
         GUNLER, GUN_ADLARI, TURLER, TUR_KODLARI, VARSAYILAN_LIMIT,
         talepSuresiAcik, talepOzet, kapaliMetin, dahilOgretmenler, uyarilariHesapla, dagit, yeniTohum,
         sonucDogrula, atamaDogrula, atamaUygula, donemId, ascCsv, talepNormalize, blokSaatleri,
-        bosGunOzeti, isimEslestir,
+        bosGunOzeti, isimEslestir, engelUyarilari, grupAl, pztCumaGrubu, PZT_CUMA_GRUP_AD,
       } from "./js/ders-talep-kurallar.js";
 
       const firebaseConfig = {
@@ -122,6 +122,21 @@
       const aktifDonemId = () => donemId(S.ayar.donem);
       const dahil = () => dahilOgretmenler(S.ogretmenler, S.ayar.haricler).sort((a, b) => trSira(a.ad, b.ad));
       const uyarilar = () => uyarilariHesapla(S.talepler, S.ogretmenler, S.ayar);
+      const engeller = () => engelUyarilari(uyarilar());
+      // Pzt+Cuma payi rozeti (bos_gun_istatistik'ten; yoksa "veri yok" -> oncelikli)
+      const GRUP_RENK = { oncelikli: ["#e6f4ea", "#1e5e2e"], onceliksiz: ["#fff8e1", "#8a5a00"], yasak: ["#fde2e0", "#b3261e"] };
+      const payRozet = (o) => {
+        const g = grupAl(o), [bg, fg] = GRUP_RENK[g];
+        const p = o?.pztCumaPay;
+        return `<span class="rozet" style="background:${bg};color:${fg}" title="${esc(PZT_CUMA_GRUP_AD[g])}">${p == null ? "veri yok" : "%" + p} · ${esc(PZT_CUMA_GRUP_AD[g])}</span>`;
+      };
+      // Kayitli istatistiklerden ogretmenlere Pzt+Cuma payi eklenir (dagitim ve uyarilar kullanir)
+      function payEkle() {
+        S.ogretmenler.forEach((o) => {
+          const d = S.ist.kayitli?.get(o.id);
+          o.pztCumaPay = d ? (Number.isFinite(d.pzt_cuma_pay) ? d.pzt_cuma_pay : bosGunOzeti(d.gecmis).pztCumaPay) : null;
+        });
+      }
 
       let _bt = null;
       function bildir(metin, hata = false) {
@@ -139,6 +154,7 @@
         if (!["admin", "mudur_yardimcisi", "idareci_izleyici"].includes(S.rol)) { window.location.href = "/ders-talep.html"; return; }
         const ts = await getDocs(collection(db, "teachers"));
         S.ogretmenler = ts.docs.map((d) => ({ id: d.id, ad: d.data().ad || "(adsız)", brans: d.data().brans || "" })).sort((a, b) => trSira(a.ad, b.ad));
+        await istatistikOku(false);
 
         let hazir = 0;
         const ilk = () => { if (++hazir >= 2) { document.getElementById("yukleniyorEl").style.display = "none"; document.getElementById("anaIcerik").style.display = "block"; } ciz(); };
@@ -167,7 +183,7 @@
 
       // ── Çizim ──
       function ciz() {
-        const u = uyarilar().length;
+        const u = engeller().length;
         const sekmeler = [["ayarlar", "⚙️ Ayarlar"], ["talepler", "📋 Talepler"], ["uyarilar", "⚠️ Uyarılar & Dağıtım" + (u ? `<span class="sayi">${u}</span>` : "")], ["sonuc", "📊 Sonuç"], ["istatistik", "📈 Boş gün istatistiği"]];
         document.getElementById("sekmeler").innerHTML = sekmeler.map(([id, ad]) =>
           `<button class="sekme-btn${S.sekme === id ? " aktif" : ""}" onclick="sekme('${id}')">${ad}</button>`).join("");
@@ -182,17 +198,35 @@
           if (imlec != null && o.setSelectionRange) try { o.setSelectionRange(imlec, imlec); } catch {}
         }
       }
-      window.sekme = (id) => { S.sekme = id; ciz(); if (id === "istatistik" && !S.ist.kayitli) istatistikOku(); };
+      window.sekme = (id) => { S.sekme = id; ciz(); if (id === "istatistik") istatistikOku(); };
 
       // ── Boş gün istatistiği (geçmiş programlar) ──
       // bos_gun_istatistik/{ogretmenId}: ogretmen yalnizca kendininkini okur (ders-talep.html).
-      async function istatistikOku() {
+      // bos_gun_onay/{ogretmenId}: ogretmenin istatistigini gorup "Okudum" dedigi an.
+      async function istatistikOku(cizilsin = true) {
         try {
-          const s = await getDocs(collection(db, "bos_gun_istatistik"));
+          const [s, o] = await Promise.all([getDocs(collection(db, "bos_gun_istatistik")), getDocs(collection(db, "bos_gun_onay")).catch(() => null)]);
           S.ist.kayitli = new Map(s.docs.map((d) => [d.id, d.data()]));
-        } catch (e) { S.ist.kayitli = new Map(); bildir("İstatistikler okunamadı: " + e.message, true); }
-        if (S.sekme === "istatistik") ciz();
+          S.ist.onay = new Map((o?.docs || []).map((d) => [d.id, d.data()]));
+        } catch (e) { S.ist.kayitli = new Map(); S.ist.onay = new Map(); bildir("İstatistikler okunamadı: " + e.message, true); }
+        payEkle();
+        if (cizilsin) ciz();
       }
+      // Daha once yuklenip pzt_cuma_pay alani olmayan belgelere oran yazilir (Firestore kurali bunu kullanir)
+      window.oranlariKaydet = async () => {
+        if (!yazabilir()) return;
+        const eksik = [...S.ist.kayitli.entries()].filter(([, d]) => !Number.isFinite(d.pzt_cuma_pay));
+        if (!eksik.length) return;
+        try {
+          for (let i = 0; i < eksik.length; i += 400) {
+            const b = writeBatch(db);
+            eksik.slice(i, i + 400).forEach(([id, d]) => b.update(doc(db, "bos_gun_istatistik", id), { pzt_cuma_pay: bosGunOzeti(d.gecmis).pztCumaPay ?? 0 }));
+            await b.commit();
+          }
+          bildir(`${eksik.length} öğretmenin Pazartesi+Cuma payı kaydedildi.`);
+          await istatistikOku();
+        } catch (e) { hata(e); }
+      };
       window.istatistikDosya = async (input) => {
         const f = input.files?.[0];
         if (!f) return;
@@ -225,6 +259,7 @@
             const b = writeBatch(db);
             liste.slice(i, i + 400).forEach((o) => b.set(doc(db, "bos_gun_istatistik", S.ist.eslesme[o.ad].id), {
               rapor_adi: o.ad, brans: o.brans || "", kapsam: S.ist.veri.kapsam || "", gecmis: o.gecmis,
+              pzt_cuma_pay: bosGunOzeti(o.gecmis).pztCumaPay ?? 0,
               yukleme: serverTimestamp(), yukleyen: kim,
             }));
             await b.commit();
@@ -239,7 +274,7 @@
         if (!yazabilir() || !confirm(`${ogr(id)?.ad || id} için yüklenen istatistik silinsin mi?`)) return;
         try {
           const b = writeBatch(db); b.delete(doc(db, "bos_gun_istatistik", id)); await b.commit();
-          S.ist.kayitli.delete(id); ciz();
+          S.ist.kayitli.delete(id); payEkle(); ciz();
         } catch (e) { hata(e); }
       };
 
@@ -275,13 +310,19 @@
         if (!I.kayitli) h += `<div class="kart bos">⏳ Kayıtlı istatistikler okunuyor…</div>`;
         else {
           const k = [...I.kayitli.entries()].map(([id, d]) => ({ id, d, o: ogr(id) })).sort((a, b) => trSira(a.o?.ad || a.d.rapor_adi, b.o?.ad || b.d.rapor_adi));
-          h += `<div class="kart"><div class="kart-baslik">Kayıtlı istatistikler (${k.length})</div>
-            ${k.length ? `<div class="tablo-kap"><table><tr><th>Öğretmen</th><th>Rapordaki ad</th>${GUNLER.map((g) => `<th>${GUN_ADLARI[g].slice(0, 3)}</th>`).join("")}<th>Toplam</th><th>Pzt+Cuma</th><th>Yükleme</th>${yazabilir() ? "<th></th>" : ""}</tr>
+          const oransiz = k.filter(({ d }) => !Number.isFinite(d.pzt_cuma_pay)).length;
+          const gs = { oncelikli: 0, onceliksiz: 0, yasak: 0 };
+          k.forEach(({ o, d }) => gs[pztCumaGrubu(o?.pztCumaPay ?? bosGunOzeti(d.gecmis).pztCumaPay)]++);
+          h += `<div class="kart"><div class="kart-baslik">Kayıtlı istatistikler (${k.length})
+              <span class="soluk">Öncelikli ${gs.oncelikli} · Önceliksiz ${gs.onceliksiz} · Pzt/Cuma kapalı ${gs.yasak} · Gördü ${[...k].filter(({ id }) => I.onay?.has(id)).length}</span></div>
+            ${oransiz && yazabilir() ? `<div class="sari">${oransiz} kayıtta Pazartesi+Cuma payı alanı yok (önceki yükleme). Pazartesi/Cuma kısıtının uygulanması için kaydedin:
+              <button class="btn btn-turuncu btn-sm" onclick="oranlariKaydet()">Oranları kaydet</button></div>` : ""}
+            ${k.length ? `<div class="tablo-kap"><table><tr><th>Öğretmen</th><th>Rapordaki ad</th>${GUNLER.map((g) => `<th>${GUN_ADLARI[g].slice(0, 3)}</th>`).join("")}<th>Toplam</th><th>Pzt+Cuma / grup</th><th>Gördü</th><th>Yükleme</th>${yazabilir() ? "<th></th>" : ""}</tr>
               ${k.map(({ id, d, o }) => {
                 const z = bosGunOzeti(d.gecmis);
                 return `<tr><td>${esc(o?.ad || "(silinmiş öğretmen)")}</td><td class="soluk">${o && o.ad === d.rapor_adi ? "" : esc(d.rapor_adi)}</td>
                   ${GUNLER.map((g) => `<td class="g">${z.gunHafta[g]}</td>`).join("")}<td class="g"><b>${z.toplamHafta}</b></td>
-                  <td class="g">${z.pztCumaPay == null ? "—" : "%" + z.pztCumaPay}</td><td class="soluk">${zamanMetni(d.yukleme)}</td>
+                  <td>${payRozet({ pztCumaPay: z.pztCumaPay })}</td><td class="soluk">${I.onay?.has(id) ? "✓ " + zamanMetni(I.onay.get(id).zaman) : "—"}</td><td class="soluk">${zamanMetni(d.yukleme)}</td>
                   ${yazabilir() ? `<td><button class="btn btn-gri btn-sm" onclick="istatistikSil('${esc(id)}')">Sil</button></td>` : ""}</tr>`;
               }).join("")}</table></div>
               <div class="soluk" style="margin-top:6px">Gün sütunları: o gün tamamen boş geçen hafta sayısı (programların yürürlük süresine göre).</div>`
@@ -370,14 +411,14 @@
             <input type="search" id="talepAra" placeholder="Öğretmen / branş ara…" value="${esc(S.ara)}" oninput="araDegis(this.value)">
             ${yazabilir() ? cevirDugmesi() : ""}
           </div>
-          <div class="tablo-kap"><table><tr>${yazabilir() ? "<th></th>" : ""}<th>Öğretmen</th><th>Branş</th><th>Tür</th><th>Seçilen günler / bloklar</th><th>Mazeret açıklaması</th><th>Durum</th><th>Güncelleme</th></tr>
+          <div class="tablo-kap"><table><tr>${yazabilir() ? "<th></th>" : ""}<th>Öğretmen</th><th>Branş</th><th>Pzt+Cuma payı</th><th>Tür</th><th>Seçilen günler / bloklar</th><th>Mazeret açıklaması</th><th>Durum</th><th>Güncelleme</th></tr>
           ${gorunen.map((o) => {
             const t = S.talepler[o.id];
             const kutu = yazabilir() ? `<td>${t.tur === "mazeretliGun" ? `<input type="checkbox" ${S.secili.has(o.id) ? "checked" : ""} onchange="seciliDegis('${o.id}', this.checked)">` : ""}</td>` : "";
-            return `<tr>${kutu}<td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td>${rozet(t.tur)}</td><td>${esc(talepOzet(t))}</td>
+            return `<tr>${kutu}<td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td>${payRozet(o)}</td><td>${rozet(t.tur)}</td><td>${esc(talepOzet(t))}</td>
               <td>${esc(t.aciklama || "")}</td><td>${t.durum === "kuraKaybetti" ? '<span class="rozet" style="background:#fde2e0;color:#b3261e">Kura kaybetti</span>' : '<span class="soluk">Beklemede</span>'}</td>
               <td class="soluk">${zamanMetni(t.guncellenme)}</td></tr>`;
-          }).join("") || `<tr><td colspan="8" class="bos">Kayıt yok</td></tr>`}
+          }).join("") || `<tr><td colspan="9" class="bos">Kayıt yok</td></tr>`}
           </table></div></div>`;
         h += `<div class="kart"><div class="kart-baslik">Talep girmeyenler <span class="rozet" style="background:#f1f3f4">${girmeyenler.length}</span></div>
           <div class="soluk" style="margin-bottom:8px;">Dağıtımda “Boş gün istemiyorum” sayılırlar.</div>
@@ -411,20 +452,26 @@
 
       // ── Uyarılar & Dağıtım ──
       function uyarilarCiz() {
-        const u = uyarilar();
+        const hepsi = uyarilar();
+        const u = engelUyarilari(hepsi);
+        const bilgi = hepsi.filter((x) => !x.engel);
         const acik = talepSuresiAcik(S.ayar);
         let h = durumSeridi() + `<div class="kart"><div class="kart-baslik">Uyarı paneli</div>`;
-        if (!u.length) h += `<div class="tamam">✓ Gün sınırı ve branş sınırı uyarısı yok.</div>`;
+        if (!u.length) h += `<div class="tamam">✓ Dağıtımı engelleyen uyarı yok.</div>`;
         else {
-          h += `<div class="bilgi">Sistem kura çekmez. Kurayı çekin, kaybeden öğretmenleri işaretleyip <b>Mazeretsize çevir</b>'e basın.</div>`;
+          h += `<div class="bilgi">Salı–Perşembe aşımlarında sistem kura çekmez: kurayı çekin, kaybeden öğretmenleri işaretleyip <b>Mazeretsize çevir</b>'e basın. Pazartesi+Cuma payı %70 ve üstü olanların Pazartesi/Cuma talepleri de mazeretsize çevrilmelidir.</div>`;
           u.forEach((x) => {
             h += `<div class="uyari-k"><b>${esc(x.mesaj)}</b>${x.ogretmenler.map((id) =>
-              `<label>${yazabilir() ? `<input type="checkbox" ${S.secili.has(id) ? "checked" : ""} onchange="seciliDegis('${id}', this.checked)">` : ""}${esc(ogr(id)?.ad || id)} <span class="soluk">${esc(ogr(id)?.brans || "")}</span></label>`).join("")}</div>`;
+              `<label>${yazabilir() ? `<input type="checkbox" ${S.secili.has(id) ? "checked" : ""} onchange="seciliDegis('${id}', this.checked)">` : ""}${esc(ogr(id)?.ad || id)} <span class="soluk">${esc(ogr(id)?.brans || "")}</span> ${payRozet(ogr(id))}</label>`).join("")}</div>`;
           });
           if (yazabilir()) h += cevirDugmesi();
         }
+        bilgi.forEach((x) => {
+          const sirali = x.ogretmenler.map(ogr).filter(Boolean).sort((a, b) => (a.pztCumaPay ?? 0) - (b.pztCumaPay ?? 0));
+          h += `<div class="bilgi"><b>${esc(x.mesaj)}</b><div style="margin-top:6px">${sirali.map((o) => `<span style="margin-right:10px;white-space:nowrap">${esc(o.ad)} ${payRozet(o)}</span>`).join(" ")}</div></div>`;
+        });
         h += `</div>`;
-        const neden = !yazabilir() ? "Görüntüleme yetkiniz var." : acik ? "Talep süresi kapanmadan dağıtım başlatılamaz." : u.length ? "Önce bütün uyarıları giderin." : !S.ayar.donem ? "Ayarlardan dönem adını girin." : "";
+        const neden = !yazabilir() ? "Görüntüleme yetkiniz var." : acik ? "Talep süresi kapanmadan dağıtım başlatılamaz." : u.length ? "Önce dağıtımı engelleyen uyarıları giderin." : !S.ayar.donem ? "Ayarlardan dönem adını girin." : "";
         h += `<div class="kart"><div class="kart-baslik">Dağıtım</div>
           ${S.dagitim ? `<div class="sari">Bu dönem için ${zamanMetni(S.dagitim.olusturma)} tarihli bir dağıtım var (tohum ${S.dagitim.seed}). Yeniden başlatırsanız elle yapılan değişiklikler silinir${S.ayar.yayimlandi ? " ve yayım kaldırılır" : ""}.</div>` : ""}
           <div class="satir">
@@ -436,7 +483,7 @@
         return h;
       }
       window.dagitimBaslat = async () => {
-        if (uyarilar().length || talepSuresiAcik(S.ayar) || !yazabilir()) return;
+        if (engeller().length || talepSuresiAcik(S.ayar) || !yazabilir()) return;
         const g = document.getElementById("tohumGir").value.trim();
         const seed = g ? (Number(g) >>> 0) : yeniTohum();
         if (g && !(seed > 0)) return bildir("Tohum pozitif bir sayı olmalı.", true);
@@ -511,7 +558,7 @@
             const sec = `<select ${yazabilir() ? "" : "disabled"} onchange="bosGunDegistir('${o.id}', this.value)"><option value="">Yok</option>${GUNLER.map((g) => `<option value="${g}"${a.bosGun === g ? " selected" : ""}>${GUN_ADLARI[g]}</option>`).join("")}</select>`;
             const tur = { mazeretli: "Mazeretli", sistem: "Sistem", elle: "Elle", yok: "—" }[a.atamaTuru] || "";
             return `<tr class="${a.durum === "yerlesemedi" ? "yerlesemedi" : ""}"><td>${esc(o.ad)}</td><td>${esc(o.brans)}</td><td>${a.talepYok ? rozet(null) : rozet(a.tur)}</td>${hucreler}<td>${sec}</td>
-              <td>${a.durum === "yerlesemedi" ? '<span class="rozet" style="background:#fde2e0;color:#b3261e">Yerleşemedi</span>' : `<span class="soluk">${tur}</span>`}</td></tr>`;
+              <td>${a.durum === "yerlesemedi" ? '<span class="rozet" style="background:#fde2e0;color:#b3261e">Yerleşemedi</span>' : `<span class="soluk">${tur}</span>`}${a.pztCumaTasti ? ` <span class="rozet" style="background:#fff8e1;color:#8a5a00" title="Pazartesi/Cuma mazeretli talebi önceliğe göre sığmadı; sistem başka gün verdi">Pzt/Cuma'ya sığmadı</span>` : ""}</td></tr>`;
           }).join("")}
           </table></div><div class="soluk" style="margin-top:6px;">Kırmızı hücreler kapalı saatleri, yeşil hücreler boş günü gösterir. Elle değişiklik aynı gün ve branş sınırlarıyla denetlenir.</div></div>`;
         return h;
